@@ -350,7 +350,7 @@ def test_webhook_404_is_json(client: TestClient) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Loop-1 review fixes
+# First review pass: fail safe on outages and bad data (D-028)
 # ---------------------------------------------------------------------------
 
 

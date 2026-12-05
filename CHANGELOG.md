@@ -3,8 +3,8 @@
 How SyncWatch got here, grouped by what changed and why. Commit-level detail is in `git log`;
 the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-## Unreleased — afternoon review loops (2026-12-05)
-Fifteen review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
+## Unreleased — second review pass (2026-12-05)
+Another round of review, fix and verify; every fix has a test that failed on the old code (on Postgres where it matters).
 
 **Reliability**
 - Two syncs for one user (page load + webhook re-sync) can no longer collide on a new connection (was a 500).
@@ -26,7 +26,7 @@ Fifteen review → fix → verify loops; every fix has a test that failed on the
 **Quality:** 296 tests (from 265), 96% line and branch coverage.
 
 ## 0.3 — Hardening and quality (2026-12-05)
-A line-by-line review of every file, then repeated review → fix → verify loops.
+A line-by-line review of every file, then repeated rounds of review, fix and verify.
 
 **Reliability**
 - SnapTrade outages (including discovery failures mid-sign-in) and a changed encryption key now produce a clear message, never a 500.

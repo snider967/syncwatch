@@ -1,7 +1,7 @@
 # First live test against SnapTrade (≈45 minutes)
 
-Everything so far is tested against mocks built from SnapTrade's docs. This checklist turns the
-plan's Phase 7 into concrete steps, in order. Tick each box; anything surprising goes in the vault.
+Everything so far is tested against mocks built from SnapTrade's docs. This checklist breaks the
+first live run into concrete steps, in order. Tick each box and write down anything surprising.
 
 ## 0. Before you start
 - [ ] SnapTrade Commercial account, **Test OAuth app** created, client ID + secret saved.
@@ -18,7 +18,7 @@ uv run uvicorn app.main:app --reload
 - [ ] Open http://localhost:8000 → **Sign in with SnapTrade**.
 - [ ] The consent page lists exactly: sign-in (openid), email, read access, webhooks. No trading.
 - [ ] Approve → you land on `/dashboard` and the Sandbox connection appears. **This confirms D-005**
-      (`GET /authorizations` works with an OAuth token). If you get an error instead, note the status code: that's the plan's "stop and tell Vivian" case.
+      (`GET /authorizations` works with an OAuth token). If you get an error instead, note the status code and stop: the dashboard's design depends on this call (D-005).
 - [ ] Settings shows your email and whether it's verified.
 - [ ] If sign-in instead says **"We couldn't verify your identity"**, the terminal logs `id token rejected: <reason>`.
       If the reason mentions `azp`, SnapTrade sets `azp` to something other than the client ID: note the value it uses; the fix is a one-line change in `app/services/id_token.py`.
@@ -57,4 +57,4 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
 - [ ] Open `/demo` on the live URL; take a fresh screenshot for the README if anything changed.
 
 ## 5. Write down what happened
-- [ ] Add a handoff note: what worked first time, what didn't, what you changed. This is your best deep-dive material ("what was hardest?").
+- [ ] Write a short note: what worked first time, what didn't, what you changed. This is your best deep-dive material ("what was hardest?").

@@ -1,8 +1,8 @@
 # Deploying SyncWatch (Render + Neon)
 
-About 30 minutes. Steps marked **(Vivian)** need your accounts; nothing here costs money.
+About 30 minutes. Steps marked **(manual)** need your own accounts; nothing here costs money.
 
-## 1. Neon database (Vivian)
+## 1. Neon database (manual)
 1. Sign up at https://neon.tech (free plan) and create a project named `syncwatch`.
 2. Region: **AWS US East 2 (Ohio)**, next to the Render service (DECISIONS D-006).
 3. Copy the **connection string** (`postgresql://...neon.tech/neondb?sslmode=require`). That's `DATABASE_URL`.
@@ -14,7 +14,7 @@ uv run python -c "import secrets; print(secrets.token_urlsafe(48))"             
 ```
 Keep both in your password manager. **If TOKEN_ENCRYPTION_KEY is lost or changed, stored tokens can't be decrypted**: each user is simply asked to sign in again (no crash, no data exposed). `SESSION_SECRET` must be at least 32 characters, or the app refuses to start.
 
-## 3. Render web service (Vivian)
+## 3. Render web service (manual)
 1. Sign up at https://render.com with GitHub and give Render access to the private `snider967/syncwatch` repo.
 2. **New → Blueprint**, pick the repo; Render reads `render.yaml`.
 3. Fill in the environment variables it asks for:
@@ -25,7 +25,7 @@ Keep both in your password manager. **If TOKEN_ENCRYPTION_KEY is lost or changed
    - `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`: from step 2.
 4. Deploy. The start command runs the database migrations first. Check `https://<your-url>/healthz/db` returns `{"status":"ok",...}` (that one also checks the database; plain `/healthz` doesn't, on purpose: D-039).
 
-## 4. Tell SnapTrade about the URLs (Vivian)
+## 4. Tell SnapTrade about the URLs (manual)
 In the SnapTrade Dashboard:
 - **OAuth Apps → your app → Callback URLs:** add `https://<your-url>/auth/callback`. Matching is exact: scheme, host, path, no trailing slash. Keep `http://localhost:8000/auth/callback` for local work.
 - **Webhooks:** set the listener URL to `https://<your-url>/webhooks/snaptrade`.
