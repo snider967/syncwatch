@@ -1,6 +1,6 @@
 [project]
 name = "syncwatch"
-version = "0.1.0"
+version = "0.3.0"
 description = "Monitor the health of your SnapTrade brokerage connections."
 requires-python = ">=3.13"
 dependencies = [
