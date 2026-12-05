@@ -254,6 +254,13 @@ def test_multiple_audiences_require_matching_azp(
     assert _callback_with_claims(client, snaptrade, signer, aud=["test-client", "other"], azp="other") == 400
 
 
+def test_azp_naming_another_client_is_rejected_even_with_one_audience(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    # OIDC Core 3.1.3.7: if azp is present, it must be our client ID.
+    assert _callback_with_claims(client, snaptrade, signer, azp="other") == 400
+
+
 def test_multiple_audiences_with_our_azp_are_accepted(
     client: TestClient, snaptrade: respx.MockRouter, signer: Signer
 ) -> None:

@@ -132,7 +132,7 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 
 ## D-013 — ID-token verification with PyJWT
 - The algorithm is pinned to RS256 *before* decoding (blocks `alg: none` and HS256 key-confusion attacks). The key is the JWKS key whose `kid` matches. Required claims: `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`. `iat` must be within 5 minutes (30s leeway). The nonce is compared in constant time. `email` is only treated as verified when `email_verified` is exactly `true`.
-- **Multiple audiences:** if `aud` is a list with more than one entry, `azp` must equal our client ID (OIDC Core 3.1.3.7). Added in the security self-review.
+- **Multiple audiences:** if `aud` is a list with more than one entry, `azp` must equal our client ID (OIDC Core 3.1.3.7). Added in the security self-review. Loop 36: and whenever `azp` is present, even with one audience, it must be our client ID.
 - **JWKS caching:** keys are cached; an unknown `kid` triggers one refetch (key rotation), at most once a minute, so forged tokens can't make us hammer SnapTrade. The first version also throttled the very first rotation after startup; the test for key rotation caught it and it was fixed.
 
 ## D-014 — `iss` callback parameter (RFC 9207)

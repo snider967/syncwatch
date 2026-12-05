@@ -69,10 +69,14 @@ def verify_id_token(id_token: Any, expected_nonce: str, disco: DiscoveryClient |
     if not isinstance(iat, int | float) or time.time() - iat > MAX_TOKEN_AGE_SECONDS + LEEWAY_SECONDS:
         raise IdTokenError("ID token is too old.")
 
-    # OIDC Core 3.1.3.7: with several audiences, `azp` must name us.
+    # OIDC Core 3.1.3.7: with several audiences, `azp` must be present and name us; and whenever
+    # `azp` is present, it must name us (a token issued to another client isn't for us).
     aud = claims.get("aud")
-    if isinstance(aud, list) and len(aud) > 1 and claims.get("azp") != settings.snaptrade_client_id:
+    azp = claims.get("azp")
+    if isinstance(aud, list) and len(aud) > 1 and azp != settings.snaptrade_client_id:
         raise IdTokenError("ID token has multiple audiences but azp is not this app.")
+    if azp is not None and azp != settings.snaptrade_client_id:
+        raise IdTokenError("ID token was issued to another client (azp).")
 
     nonce = claims.get("nonce")
     if not isinstance(nonce, str) or not constant_time_equals(nonce, expected_nonce):
