@@ -7,7 +7,8 @@ Order of checks for POST /webhooks/snaptrade:
    We also accept a signature over the raw body bytes, in case SnapTrade signs those
    directly (to be confirmed against a real delivery; see DECISIONS D-011).
 2. Schema: only `oauth_v1`, and `oauthClientId` must be our client ID.
-3. Replay: `eventTimestamp` no more than 300 seconds old (and not far in the future).
+3. Replay: `eventTimestamp` no older than WEBHOOK_MAX_AGE_SECONDS (default 4h, so SnapTrade's
+   retries still land) and not far in the future. See DECISIONS D-011.
 4. Idempotency: `webhookId` is unique in the DB; duplicates are acknowledged and ignored.
 5. Unknown users are acknowledged and ignored (nothing stored).
 """

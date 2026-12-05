@@ -40,7 +40,9 @@ class Settings(BaseSettings):
     refresh_cooldown_seconds: int = 60
     # Dashboard re-reads SnapTrade on load when the last sync is older than this.
     auto_refresh_minutes: int = Field(default=15, ge=1)
-    webhook_max_age_seconds: int = 300
+    # 4h: accepts SnapTrade's 3 retries (30 min, then exponential). Dedupe + timestamp-aware health
+    # rules make late or replayed events harmless (DECISIONS D-011).
+    webhook_max_age_seconds: int = Field(default=4 * 3600, ge=60)
 
     @property
     def redirect_uri(self) -> str:

@@ -96,7 +96,7 @@ def test_tampered_body_is_rejected(client: TestClient) -> None:
 
 def test_old_event_is_rejected_as_replay(client: TestClient) -> None:
     add_user()
-    old = (utcnow() - timedelta(seconds=301)).isoformat()
+    old = (utcnow() - timedelta(hours=4, seconds=1)).isoformat()
     resp = send(client, payload(eventTimestamp=old))
     assert resp.status_code == 400 and "too old" in resp.json()["error"]
 
@@ -162,3 +162,39 @@ def test_untracked_event_is_acknowledged(client: TestClient) -> None:
 
 def test_invalid_json_is_rejected(client: TestClient) -> None:
     assert client.post("/webhooks/snaptrade", content=b"{not json", headers={"Signature": "x"}).status_code == 400
+
+
+def test_zulu_timestamp_format_from_openapi_example_is_accepted(client: TestClient) -> None:
+    add_user()
+    ts = utcnow().strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"  # e.g. 2026-08-18T14:31:55.858Z
+    assert send(client, payload(eventTimestamp=ts)).json()["result"] == "stored"
+
+
+def test_canonical_json_matches_snaptrade_python_example_with_non_ascii() -> None:
+    # SnapTrade's example uses json.dumps(sort_keys=True, separators=(",", ":")) with the default
+    # ensure_ascii=True, so "é" must be signed as "\u00e9", not as raw UTF-8.
+    p = {"b": 1, "a": {"name": "Société Générale"}}
+    assert canonical_json(p) == rb'{"a":{"name":"Soci\u00e9t\u00e9 G\u00e9n\u00e9rale"},"b":1}'
+
+
+def test_retry_thirty_minutes_later_is_accepted(client: TestClient) -> None:
+    # SnapTrade's first retry comes 30 minutes after a failed delivery, with the original timestamp.
+    add_user()
+    late = (utcnow() - timedelta(minutes=31)).isoformat()
+    assert send(client, payload(eventTimestamp=late)).json()["result"] == "stored"
+
+
+def test_late_broken_event_does_not_override_newer_snapshot(client: TestClient) -> None:
+    """A delayed CONNECTION_BROKEN older than our last check must not flip the status."""
+    from app.models import ConnectionSnapshot
+    from app.services.sync import build_dashboard
+
+    uid = add_user()
+    with SessionLocal() as db:
+        db.add(ConnectionSnapshot(user_id=uid, connection_id="conn-1", brokerage_name="X", last_checked_at=utcnow()))
+        db.commit()
+    late = (utcnow() - timedelta(hours=2)).isoformat()
+    send(client, payload(eventTimestamp=late))
+    with SessionLocal() as db:
+        [health] = build_dashboard(db, uid)
+    assert health.status.value == "healthy"
