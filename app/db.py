@@ -30,7 +30,8 @@ def make_engine(url: str) -> Engine:
     if url.startswith("sqlite"):
         return create_engine(url, connect_args={"check_same_thread": False})
     # pool_pre_ping: Neon closes idle connections, so test each one before use.
-    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5)
+    # connect_timeout: if Neon is unreachable, fail in 10s instead of hanging the request.
+    return create_engine(url, pool_pre_ping=True, pool_size=5, max_overflow=5, connect_args={"connect_timeout": 10})
 
 
 engine = make_engine(get_settings().database_url)
