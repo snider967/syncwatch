@@ -91,3 +91,10 @@ time[title]:hover { text-decoration-color: currentColor; }
 .notice.demo { background: var(--stale-bg); border: 1px dashed var(--stale); margin-bottom: 1rem; }
 .checkbox { display: flex; gap: .5rem; align-items: flex-start; margin-bottom: .75rem; }
 .checkbox input { margin-top: .3rem; width: 1.1rem; height: 1.1rem; }
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin: 0 0 1rem; }
+.step { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 1rem 1.1rem; }
+.step h2 { font-size: 1.02rem; margin-top: .4rem; }
+.step p { margin: .25rem 0 0; }
+.step-n { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%;
+  background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.preview { border-left: 6px solid var(--broken); max-width: 640px; }
