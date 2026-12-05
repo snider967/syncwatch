@@ -112,9 +112,11 @@ def build_demo(now: datetime) -> DemoData:
     ]
     for h in health:
         mine = [e for e in events if e.connection_id == h.connection.connection_id]
-        outages = outage_summary(mine, now, h.status is Status.BROKEN)
+        broken = h.status is Status.BROKEN
+        since = h.connection.disabled_date
+        outages = outage_summary(mine, now, broken, disabled_since=since)
         h.history = outages.text() if outages.incidents else None
-        h.daily = daily_history(mine, now, h.status is Status.BROKEN)
+        h.daily = daily_history(mine, now, broken, disabled_since=since)
     health.sort(key=lambda h: STATUS_ORDER[h.status.value])
     events.sort(key=lambda e: e.event_timestamp, reverse=True)
     return DemoData(

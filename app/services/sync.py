@@ -141,9 +141,10 @@ def build_dashboard(db: Session, user_id: int) -> list[ConnectionHealth]:
             settings.stale_after_hours,
             settings.initial_sync_grace_hours,
         )
-        outages = outage_summary(mine, now, health.status is Status.BROKEN)
+        broken = health.status is Status.BROKEN
+        outages = outage_summary(mine, now, broken, disabled_since=conn.disabled_date)
         health.history = outages.text() if outages.incidents else None
-        health.daily = daily_history(mine, now, health.status is Status.BROKEN)
+        health.daily = daily_history(mine, now, broken, disabled_since=conn.disabled_date)
         result.append(health)
     # Problems first: broken, then stale, then healthy.
     order = {"broken": 0, "stale": 1, "healthy": 2}

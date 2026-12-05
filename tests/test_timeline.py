@@ -182,6 +182,58 @@ def test_outage_intervals_with_missed_fixed_is_a_point() -> None:
     assert start == end
 
 
+def test_break_seen_only_by_sync_still_shows_as_ongoing_outage() -> None:
+    # No webhook (missed, or the webhook scope wasn't granted), but the API says disabled 3h ago:
+    # the status is Broken, so the strip and the summary must agree.
+    since = NOW - timedelta(hours=3)
+    assert daily_history([], NOW, currently_broken=True, disabled_since=since)[-1] is True
+    s = outage_summary([], NOW, currently_broken=True, disabled_since=since)
+    assert s.incidents == 1 and s.broken_for == timedelta(hours=3)
+
+
+def test_break_seen_only_by_sync_without_a_date_counts_from_now() -> None:
+    s = outage_summary([], NOW, currently_broken=True)
+    assert s.incidents == 1 and daily_history([], NOW, currently_broken=True)[-1] is True
+
+
+def test_new_break_after_an_old_fixed_event_is_a_new_outage() -> None:
+    since = NOW - timedelta(hours=2)
+    events = [ev("CONNECTION_BROKEN", 30), ev("CONNECTION_FIXED", 20)]
+    assert outage_intervals(events, NOW, currently_broken=True, disabled_since=since)[-1] == (since, NOW)
+
+
+def test_disabled_date_older_than_the_last_fix_is_not_used() -> None:
+    # The snapshot's disabled_date can't be trusted if it predates a recorded fix: count from now.
+    events = [ev("CONNECTION_BROKEN", 30), ev("CONNECTION_FIXED", 20)]
+    stale_since = NOW - timedelta(hours=25)
+    assert outage_intervals(events, NOW, currently_broken=True, disabled_since=stale_since)[-1] == (NOW, NOW)
+
+
+def test_dashboard_strip_agrees_with_a_broken_status_from_the_api_alone() -> None:
+    from app.models import ConnectionSnapshot, utcnow
+    from app.services.sync import build_dashboard
+
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="s")
+        db.add(user)
+        db.flush()
+        db.add(
+            ConnectionSnapshot(
+                user_id=user.id,
+                connection_id="c1",
+                brokerage_name="X",
+                disabled=True,
+                disabled_date=utcnow() - timedelta(hours=3),
+                last_checked_at=utcnow(),
+            )
+        )
+        db.commit()
+        [health] = build_dashboard(db, user.id)
+    assert health.status.value == "broken"
+    assert health.daily[-1] is True
+    assert health.history is not None and health.history.startswith("1 outage")
+
+
 def test_demo_page_renders_history_strip(client: TestClient) -> None:
     page = client.get("/demo").text
     assert 'class="history-strip"' in page
