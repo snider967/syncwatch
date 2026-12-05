@@ -584,3 +584,13 @@ def test_unexpected_webhook_error_is_a_plain_500_so_snaptrade_retries(monkeypatc
 def test_head_requests_work_for_uptime_monitors(client: TestClient) -> None:
     assert client.head("/healthz").status_code == 200
     assert client.head("/").status_code == 200
+
+
+def test_failed_first_load_does_not_claim_there_are_no_connections(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    snaptrade.get(f"{API}/authorizations").respond(status_code=500)
+    snaptrade.get(f"{API}/accounts/all").respond(status_code=500)
+    sign_in(client, snaptrade, signer)
+    page = client.get("/dashboard").text
+    assert "load your connections" in page and "No connections yet" not in page

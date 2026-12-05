@@ -33,7 +33,7 @@
 </ul>
 {% endif %}
 
-{% if not connections %}
+{% if not connections and not load_error %}
 <section class="card empty">
   <h2>No connections yet</h2>
   <p>You haven't connected a brokerage to SnapTrade, or none are shared with SyncWatch.</p>
@@ -45,7 +45,7 @@
 <article class="card connection {{ h.status.value }}" aria-labelledby="conn-{{ loop.index }}">
   <header class="conn-head">
     {% if h.connection.brokerage_logo_url %}
-    <img class="logo" src="{{ h.connection.brokerage_logo_url }}" alt="" width="40" height="40">
+    <img class="logo" src="{{ h.connection.brokerage_logo_url }}" alt="" width="40" height="40" loading="lazy" decoding="async">
     {% endif %}
     <div>
       <h2 id="conn-{{ loop.index }}">{{ h.connection.brokerage_name }}</h2>
