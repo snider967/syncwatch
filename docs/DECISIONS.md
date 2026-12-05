@@ -1,31 +1,39 @@
 # Decisions
 
 Every meaningful choice in SyncWatch, with the reasoning, the alternatives and the tradeoff.
-Entries marked **NEEDS VIVIAN** are calls Claude made overnight on 2026-12-05 that Vivian should
-confirm or reverse (they're also listed in [vault/QUESTIONS.md](../vault/QUESTIONS.md)).
+Most were made during the unattended overnight builds on 2026-12-05. Vivian asked for every call
+to be made and recorded, with only mission-critical or destructive ones left for her.
+Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/QUESTIONS.md)).
 
 | # | Decision | Status |
 |---|---|---|
 | D-001 | Python 3.13, managed by uv | Made |
-| D-002 | Private GitHub repo (plan said public) | **NEEDS VIVIAN** |
+| D-002 | Private GitHub repo (plan said public) | **VIVIAN**: go public before applying? |
 | D-003 | Synchronous FastAPI routes, SQLAlchemy and httpx | Made |
-| D-004 | Call SnapTrade with httpx, not the SnapTrade SDK | **NEEDS VIVIAN** |
+| D-004 | Call SnapTrade with httpx, not the SnapTrade SDK | Made |
 | D-005 | Connection status *is* readable with an OAuth token | Verified in SDK; confirm live |
 | D-006 | Render free web service + Neon Postgres, Ohio region | Made (from plan) |
 | D-007 | How sync freshness is read from `/accounts/all` | Made (plan corrected) |
-| D-008 | Health rules | Made; thresholds **NEEDS VIVIAN** |
+| D-008 | Health rules (48h stale, 24h grace, oldest sync in header) | Made |
 | D-009 | "Refresh status" only re-reads; never calls the billed refresh endpoint | Made |
 | D-010 | Server-side sessions with hashed IDs | Made |
-| D-011 | Webhook verification details and the replay window | Made; verify live |
+| D-011 | Webhook verification and a 4-hour replay window | Made; signature format verify live |
 | D-012 | Token storage, expiry and refresh coordination | Made |
-| D-013 | ID-token verification with PyJWT | Made |
+| D-013 | ID-token verification with PyJWT (+ `azp` rule) | Made |
 | D-014 | Check the `iss` callback parameter (RFC 9207) | Made |
-| D-015 | No JavaScript, strict CSP, plain CSS | Made; look **NEEDS VIVIAN** |
+| D-015 | No JavaScript, strict CSP, plain CSS, WCAG AA contrast | Made |
 | D-016 | In-memory rate limiting | Made |
-| D-017 | Local seed script now; demo mode only if Vivian agrees | **NEEDS VIVIAN** |
-| D-018 | Error and log hygiene | Made |
+| D-017 | Public demo page with fixture data | Made (built) |
+| D-018 | Error and log hygiene (no query strings in logs) | Made |
 | D-019 | Disconnect semantics | Made |
-| D-020 | Cold starts on Render's free tier | **NEEDS VIVIAN** |
+| D-020 | Cold starts on Render's free tier | **VIVIAN**: needs an uptime-monitor account |
+| D-021 | Dashboard auto-refresh after 15 minutes (`last_synced_at`) | Made |
+| D-022 | Optional email alerts (opt-in, verified email, SMTP) | Made (off until SMTP is configured) |
+| D-023 | Plain-language timeline and 30-day outage history | Made |
+| D-024 | Tests run on SQLite and Postgres; 90% coverage floor | Made |
+| D-025 | Refuse to start with unsafe production config | Made |
+| D-026 | Dependabot updates applied as Vivian-authored commits | Made |
+| D-027 | Commit history without AI trailers | **VIVIAN**: one command to finish (force-push) |
 
 ---
 
@@ -35,7 +43,7 @@ confirm or reverse (they're also listed in [vault/QUESTIONS.md](../vault/QUESTIO
 - **Alternatives:** python.org installer + pip/venv (more steps, no lock file); Poetry (slower, another tool).
 - **Tradeoff:** Reviewers need uv to run it locally. The README gives the one-line install.
 
-## D-002 — Private GitHub repo — NEEDS VIVIAN
+## D-002 — Private GitHub repo — VIVIAN
 - **What:** Code lives in the private repo `snider967/syncwatch`, as Vivian asked on 2026-12-05. The plan originally said public.
 - **Why:** Vivian's instruction. SnapTrade's application asks for the **app URL**, not the code, so a private repo doesn't block applying.
 - **Open question:** In the deep dive they may want to read the code. Options: make it public before applying (best for her GitHub profile, and the repo history contains no secrets), or keep it private and add the reviewer as a collaborator when asked.
@@ -46,8 +54,8 @@ confirm or reverse (they're also listed in [vault/QUESTIONS.md](../vault/QUESTIO
 - **Alternatives:** Async SQLAlchemy + `httpx.AsyncClient`.
 - **Tradeoff:** Each in-flight request holds a thread (the pool defaults to 40). Fine for this scale; the webhook route is `async` only to read the raw body.
 
-## D-004 — httpx instead of the SnapTrade SDK — NEEDS VIVIAN
-- **What:** The plan said to use `snaptrade-python-sdk` for the OAuth helpers and data calls. Claude read the SDK source (v13.4.20) and implemented the same requests directly with httpx instead. The SDK dependency was removed.
+## D-004 — httpx instead of the SnapTrade SDK
+- **What:** The plan said to use `snaptrade-python-sdk` for the OAuth helpers and data calls. I read the SDK source (v13.4.20) and implemented the same requests directly with httpx instead. The SDK dependency was removed.
 - **Why:**
   1. The SDK's OAuth helper turns *every* HTTP error into a generic `RuntimeError("OAuth request failed with status 400: ...")`. SnapTrade's rules depend on telling `invalid_grant` (clear tokens, sign in again) apart from network/5xx errors (keep tokens, retry). With the SDK that means parsing exception strings.
   2. The SDK uses `urllib`, which `respx` can't mock. Every OAuth edge case is tested offline with `respx`.
@@ -72,7 +80,7 @@ confirm or reverse (they're also listed in [vault/QUESTIONS.md](../vault/QUESTIO
 - **What the live OpenAPI spec says:** `/accounts/all` returns `ConnectionAccount` objects whose `sync_status` has `positions`, `balances` and `orders` timestamps plus `transactions.{initial_sync_completed, last_successful_sync}`. Deposit and credit accounts omit `positions`/`orders`. The account also carries `connection_id` and `masked_account_number`.
 - **So:** "Holdings last synced" = the most recent of whichever of positions/balances/orders the account reports. "Initial sync finished" = `transactions.initial_sync_completed`. Account numbers are re-masked to the last 4 characters defensively.
 
-## D-008 — Health rules (thresholds NEEDS VIVIAN)
+## D-008 — Health rules
 Implemented as pure functions in `app/services/health.py`, so they can be unit-tested and explained.
 - **Broken:** the connection is disabled, or a `CONNECTION_BROKEN` webhook arrived *after* our last check.
 - **Refinement over the plan — "most recent evidence wins":** the plan said "broken if the latest webhook is `CONNECTION_BROKEN` with no `CONNECTION_FIXED` after it". That breaks if we miss the FIXED webhook (for example while Render is asleep): the connection would show Broken forever even though the API says it's fine. Now a webhook only overrides the snapshot if it's newer than the snapshot, and a newer `CONNECTION_FIXED` overrides a "disabled" snapshot. After any connection webhook we re-read the API in the background, so the snapshot catches up quickly.
@@ -80,7 +88,9 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 - **Ignored:** accounts whose status is closed, archived or unavailable.
 - **Broken connection → accounts show "Frozen: no new data"**, not "Up to date". Found while reviewing the UI: the sync times look recent right up until the break, which was misleading.
 - **Notes, not status:** a brokerage in maintenance mode or reported as degraded adds a note but doesn't change the badge.
-- **Why 48h:** SnapTrade syncs holdings once a day, so 24h would flag normal timing jitter. 48h means "at least one daily sync was missed".
+- **Why 48h:** SnapTrade syncs holdings once a day, so 24h would flag normal timing jitter. 48h means "at least one daily sync was missed". Kept as the default (configurable).
+- **Header shows the *oldest* open-account sync** (added in the second overnight session). Showing the newest let one fresh account hide a stale one: a Stale card read "last synced 5 hours ago". Now it reads "2 days ago", and "never" if any open account has never synced.
+- **First sync in progress** gets its own summary ("The first sync is still in progress") instead of "syncing normally".
 
 ## D-009 — "Refresh status" never calls the billed refresh endpoint
 - **What:** The button re-reads `/authorizations` and `/accounts/all`. It doesn't call `POST /authorizations/{id}/refresh`.
@@ -94,13 +104,14 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 - The session is **rotated at login** (session-fixation defence) and expires after 12 hours.
 - CSRF: synchronizer token in every POST form (logout, refresh, disconnect), compared in constant time.
 
-## D-011 — Webhook verification (verify live)
+## D-011 — Webhook verification and the replay window
 - **Signature:** HMAC-SHA256, base64, keyed with the **Commercial consumer key**. We canonicalize exactly as SnapTrade's example does (`json.dumps(payload, separators=(",", ":"), sort_keys=True)`). Because the docs don't say whether SnapTrade signs that or the raw bytes, we also accept a signature over the raw body. **Verify against a real Sandbox delivery**, and drop whichever variant doesn't match.
 - **Checks, in order:** signature → `schemaVersion == "oauth_v1"` → `oauthClientId` is ours → `eventTimestamp` no more than 300s old and no more than 60s in the future → `webhookId` present (also accepting the misspelt `webookId`).
 - **Idempotency:** `webhook_id` has a unique constraint. Duplicates return 200 `"duplicate"`.
 - **Unknown users and untracked event types** return 200 and store nothing. A non-2xx response would make SnapTrade retry something that can never succeed.
 - **Privacy:** raw `details` are never stored. Only the names of the holdings parts that failed are kept (for example `{"failed": ["positions"]}`); a test proves an account number inside an error message isn't stored.
-- **Replay window vs retries (deep-dive material):** SnapTrade retries failed deliveries starting 30 minutes later, but each retry carries the original `eventTimestamp`, so the 300s window rejects all retries. Render's cold start (~1 minute) fits inside 300s, so the first delivery usually works even when the service is asleep. If a webhook is lost, the dashboard still re-reads the API on refresh; only the timeline entry is missed. Widening the window would accept retries, and the `webhookId` uniqueness already blocks replaying a delivery we stored. The window still protects against replaying a captured delivery we *never* stored. Kept at 300s per SnapTrade's guidance (**NEEDS VIVIAN** if she'd rather widen it).
+- **Replay window: 4 hours** (`WEBHOOK_MAX_AGE_SECONDS`). Started at SnapTrade's sample value of 300 seconds; changed in the second session. SnapTrade retries a failed delivery starting 30 minutes later, then exponentially, 3 times. If retries keep the original `eventTimestamp` (unconfirmed), a 300-second window rejects every one of them. Widening is safe here because (1) `webhookId` is unique, so a delivery we stored can't be replayed, and (2) the health rules only let a webhook override the snapshot if it's *newer* than our last check, so a late or replayed old event can't flip a status (tested). Another public SnapTrade integration reached the same conclusion and chose 24 hours ([[vault/research/webhook-signatures]]). Events more than 60 seconds in the future are still rejected.
+- **Research:** a production open-source integration (Cobalt) verifies with the same sorted-key canonical JSON, which supports the main path. `scripts/check_webhook_signature.py` settles it from one captured real delivery (see docs/LIVE-TEST.md).
 - **Fast acknowledgement:** the event is stored, the response is sent, and the API re-read runs as a background task, throttled to twice a minute per user.
 
 ## D-012 — Token storage, expiry and refresh coordination
@@ -111,29 +122,34 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 
 ## D-013 — ID-token verification with PyJWT
 - The algorithm is pinned to RS256 *before* decoding (blocks `alg: none` and HS256 key-confusion attacks). The key is the JWKS key whose `kid` matches. Required claims: `iss`, `sub`, `aud`, `exp`, `iat`, `nonce`. `iat` must be within 5 minutes (30s leeway). The nonce is compared in constant time. `email` is only treated as verified when `email_verified` is exactly `true`.
+- **Multiple audiences:** if `aud` is a list with more than one entry, `azp` must equal our client ID (OIDC Core 3.1.3.7). Added in the security self-review.
 - **JWKS caching:** keys are cached; an unknown `kid` triggers one refetch (key rotation), at most once a minute, so forged tokens can't make us hammer SnapTrade. The first version also throttled the very first rotation after startup; the test for key rotation caught it and it was fixed.
 
 ## D-014 — `iss` callback parameter (RFC 9207)
 SnapTrade's discovery document advertises `authorization_response_iss_parameter_supported: true`. If the callback includes `iss`, it must equal `https://api.snaptrade.com`, which defends against mix-up attacks. A missing `iss` is tolerated.
 
-## D-015 — No JavaScript, strict CSP, plain CSS (look NEEDS VIVIAN)
+## D-015 — No JavaScript, strict CSP, plain CSS, accessible colours
 - Server-rendered Jinja templates with plain HTML forms; no HTMX and no JS at all. The CSP is `default-src 'self'; script-src 'self'; ... frame-ancestors 'none'`, and `img-src` allows `https:` for brokerage logos from SnapTrade's S3 bucket.
 - The plan suggested Pico.css; we hand-wrote about 120 lines of CSS instead, so there's no CDN or vendored framework. It supports light and dark mode, a mobile layout (account rows get labels), a skip link and visible focus outlines.
-- The visual style is a neutral placeholder. Vivian decides the final look.
+- `form-action` is `'self'` only (tightened in the self-review).
+- **Contrast:** every text/background pair was measured against WCAG AA (4.5:1). Light-mode Healthy/Stale badges (4.4:1) and dark-mode primary/danger buttons (white on light colours, 2.3:1) failed and were fixed; the lowest pair is now 5.4:1.
+- The look stays neutral and professional on purpose: the product's message is trust and clarity. Kept the name "SyncWatch".
 
 ## D-016 — In-memory rate limiting
 - Sliding-window limits: `/auth/*` 20/min per IP, webhooks 300/min per IP, refresh 1/min per user (stored in the DB).
 - The limiter keys on the **last** `X-Forwarded-For` entry (the one Render's proxy adds). The first entry is client-supplied and forgeable; that was the original code, caught while writing the Render config.
 - **Limitation:** per process. Scaling to several instances would need Redis or similar. This is a documented known limitation.
 
-## D-017 — Local seed script; demo mode needs Vivian (NEEDS VIVIAN)
+## D-017 — Public demo page with fixture data
 - `scripts/seed_local.py` fills the local SQLite DB with fake connections in every state and prints a session cookie, so the UI can be reviewed without SnapTrade. It refuses to run against anything but SQLite.
-- **Demo mode (stretch 2)** isn't built. Recommendation: build it before applying. Test apps are capped at 5 users, and a reviewer without a brokerage connection would only ever see the empty state.
+- **Demo mode (stretch 2) is built:** `/demo` shows fictional brokerages in every state (broken, stale, healthy, first sync, maintenance, a closed account, failed and successful connection attempts) with a clear "Demo" banner and no actions. It never touches the database or SnapTrade (tested).
+- **Why:** Test apps are capped at 5 users, and a reviewer without a brokerage connection would otherwise only see "No connections yet". The landing page links to it ("See a demo first"). Brokerage names are made up so it can't be mistaken for real data.
 
 ## D-018 — Error and log hygiene
 - OAuth errors surface only the error *code*, never `error_description` (it can echo request data). `TokenResponse.__repr__` hides the tokens so they can't leak into tracebacks.
 - Logs record event types and webhook IDs only: no tokens, codes, emails or account numbers.
 - `/docs` and `/openapi.json` are disabled; this is a website, not a public API.
+- **Request logs never include query strings**, because the OAuth callback carries `code` and `state` there. uvicorn's own access log prints full URLs, so it's turned off (`--no-access-log`), and the app logs one line per request: request ID, method, path, status, duration. httpx's per-request URL logging is quieted. Each response carries `X-Request-ID` (reusing Render's when it looks sane), so a user's report can be matched to a log line.
 
 ## D-019 — Disconnect semantics
 - Disconnect takes the same per-user lock as refresh, so a refresh can't rotate in a new token pair halfway through.
@@ -142,7 +158,41 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 - If there's no refresh token to revoke (already expired), local data is still deleted and the page says there was no active access.
 - Deletion is explicit per table, because SQLite doesn't enforce foreign-key cascades by default.
 
-## D-020 — Cold starts on Render's free tier (NEEDS VIVIAN)
+## D-020 — Cold starts on Render's free tier — VIVIAN
 - A free service sleeps after 15 minutes idle and takes about a minute to wake. Effects: a slow first page load for a reviewer, and a webhook that arrives while asleep waits through the wake-up (still within the 300s replay window).
 - **Options:** (a) accept it and document it; (b) an external ping to `/healthz` every 10–14 minutes (for example cron-job.org or an UptimeRobot free plan). One always-on service fits in the 750 free hours a month.
-- **Recommendation:** (b) while the application is under review, so a reviewer's first impression isn't a one-minute spinner.
+- **Decision:** (b) while the application is under review, so a reviewer's first impression isn't a one-minute spinner. It needs a free account with an uptime service (cron-job.org or UptimeRobot), which only Vivian can create. Pointing GitHub Actions at it was considered and rejected: on a private repo each run bills at least a minute, and pinging every 14 minutes (~3,100 runs a month) would exceed the 2,000 free minutes.
+
+## D-021 — Dashboard auto-refresh after 15 minutes
+- `users.last_synced_at` records the last successful read from SnapTrade. The dashboard re-reads on load only if that's older than `AUTO_REFRESH_MINUTES` (default 15) or has never happened, and shows "Checked with SnapTrade N minutes ago".
+- **Why:** the first version re-read whenever the user had no stored snapshots, so a user with zero connections hit the API on *every* page load. Now the cost is at most one read per 15 minutes per user, plus webhook-triggered re-reads.
+
+## D-022 — Optional email alerts
+- **What:** "Email me when a connection breaks", a checkbox on Settings, **off by default**.
+- **Rules:** sent only to an address SnapTrade marks `email_verified`; at most once per connection per 6 hours (`ALERT_COOLDOWN_HOURS`); the email names the brokerage and links to the dashboard and settings, with no account numbers or balances.
+- **Triggers:** a `CONNECTION_BROKEN` webhook, *and* a sync that sees a connection we previously saw working become disabled (covers a missed webhook). A connection that's already broken the first time we see it (at sign-in) doesn't email; the user is looking at the dashboard.
+- **Transport:** plain SMTP with STARTTLS (587) or implicit TLS (465), so any free provider works (Resend, Brevo, Postmark, Gmail app password). Without `SMTP_HOST` and `ALERT_FROM_EMAIL` the feature hides itself ("Email alerts aren't set up on this deployment").
+- **Failure:** best-effort. An SMTP error is logged and never breaks the webhook or sync, and the cooldown isn't consumed, so the next trigger retries.
+- **Why build it:** it's what turns a dashboard into a monitor, and it was the plan's stretch item 1. It's inert until configured, so it adds no risk.
+
+## D-023 — Plain-language timeline and 30-day outage history
+- Timeline entries are turned into sentences ("Connection attempt failed: the two-factor code was wrong or expired", "Holdings sync partly failed: couldn't update positions") instead of event names and raw JSON. `CONNECTION_ATTEMPTED` results are stored from SnapTrade's documented list only; anything else is stored as `OTHER`.
+- Each connection card shows "N outages in the last 30 days, broken for about X hours", worked out from stored BROKEN/FIXED events, with no scheduler or extra API calls. It only appears when there was an outage.
+- **Edge cases (tested):** an open outage counts until now if the connection is broken now; if we missed the FIXED webhook it counts as an incident of unknown length; outages that started before the window are clipped to it; repeated BROKEN events are one outage.
+
+## D-024 — Tests on SQLite and Postgres
+- The suite honours `TEST_DATABASE_URL`. CI has a second job running all tests plus `alembic upgrade → check → downgrade` on a Postgres 17 service container. That matters because SQLite ignores `SELECT ... FOR UPDATE` (refresh locking) and accepts boolean defaults Postgres rejects. It caught one: Alembic autogenerated `server_default='0'` for a boolean, which Postgres refuses.
+- Coverage is measured with branch coverage; CI fails under 90%.
+- Verified locally against a disposable `postgres:17-alpine` Docker container, including a production-like start (migrations, then uvicorn with Render's flags and an HTTPS `BASE_URL`), which fetched SnapTrade's live discovery document.
+
+## D-025 — Refuse to start with unsafe production config
+- When `BASE_URL` is HTTPS (deployed), startup fails if `TOKEN_ENCRYPTION_KEY` is missing, `SESSION_SECRET` is under 32 characters, `DATABASE_URL` is SQLite (wiped on every Render deploy), or `BASE_URL` ends in `/` (the callback would never match). Missing SnapTrade credentials only log warnings, so the landing and demo pages still work while setting up.
+- **Why:** a misconfigured deploy should fail loudly at deploy time rather than quietly lose data or lock users out later.
+
+## D-026 — Dependabot updates as Vivian-authored commits
+- Merging a Dependabot PR adds a commit authored by the bot. Vivian's ground rule is that every commit is hers, so the same version bump is applied in her own commit, and Dependabot closes its PR automatically (it did for #1 and #2).
+
+## D-027 — Commit history without AI trailers — VIVIAN
+- Vivian asked (second night) that the GitHub history not show AI involvement. New commits no longer carry a `Co-Authored-By` trailer, and the local tooling folder is no longer tracked.
+- Rewriting the *existing* commits needs a force-push, which the session's safety controls blocked, correctly treating it as a history-destroying action. A local backup of the original history is on `backup/pre-rewrite-2026-12-05`. The vault's [[vault/MORNING|MORNING]] note has the exact steps to rewrite the current `main` and force-push; it's Vivian's call.
+- **Note:** SnapTrade's application explicitly allows AI tools, and the deep dive asks how you built it. DEEP-DIVE-PREP keeps an honest answer to "How did you use AI?". Not mentioning it in commit metadata is fine; denying it in an interview wouldn't be.
