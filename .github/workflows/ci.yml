@@ -31,6 +31,20 @@ jobs:
       - name: Dependency audit
         run: uv export --frozen --no-dev --no-hashes -o requirements-audit.txt && uv run pip-audit -r requirements-audit.txt
 
+  secrets:
+    # Scan for committed secrets (keys, tokens, passwords) in the pushed commits.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read  # the action lists a pull request's commits to scan them
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   postgres:
     # Production runs on Neon Postgres; SQLite ignores SELECT ... FOR UPDATE, so run the suite on real Postgres too.
     runs-on: ubuntu-latest

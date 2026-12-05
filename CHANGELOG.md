@@ -6,6 +6,10 @@ the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 ## Unreleased — second review pass (2026-12-05)
 Another round of review, fix and verify; every fix has a test that failed on the old code (on Postgres where it matters).
 
+**Security**
+- Written threat model ([docs/THREAT-MODEL.md](docs/THREAT-MODEL.md)): each threat mapped to its control and test.
+- `SECURITY.md` with private vulnerability reporting; gitleaks secret scanning in CI.
+
 **Reliability**
 - Two syncs for one user (page load + webhook re-sync) can no longer collide on a new connection (was a 500).
 - A disconnect during a sync's write can't fail the sync or leave rows behind.

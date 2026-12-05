@@ -42,6 +42,9 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 | D-035 | Webhook events kept for 90 days | Made |
 | D-036 | Abandoned accounts deleted after 30 days | Made |
 | D-037 | Support-ticket details and a 30-day history strip | Made |
+| D-038 | Overlapping work on one user, and SnapTrade being slow | Made |
+| D-039 | `/healthz` doesn't touch the database | Made |
+| D-040 | Written threat model, security policy and secret scanning | Made |
 
 ---
 
@@ -290,4 +293,11 @@ database outage, which can't help.
 - `/healthz`: liveness only (GET/HEAD, version). Render's health check and the uptime monitor (D-020) use it.
 - `/healthz/db`: also checks the database; for a manual check after a deploy.
 - Idle pooled connections don't keep Neon awake (only open transactions do, per Neon's compute-lifecycle docs); `pool_pre_ping` reconnects after a suspend.
-- Neon now wakes only for real traffic. Check the CU-hours used in Neon's console a week after deploying (QUESTIONS B12).
+- Neon now wakes only for real traffic. Check the CU-hours used in Neon's console a week after deploying.
+
+## D-040 — Written threat model, security policy and secret scanning
+The controls already existed, but a reviewer had to piece them together from the README, this log and the tests.
+- **[THREAT-MODEL.md](THREAT-MODEL.md):** assets, trust boundaries and threats (tagged with STRIDE), each mapped to its control and the test that fails without it, plus the risks I accept and why.
+- **[SECURITY.md](../SECURITY.md):** how to report a vulnerability privately (GitHub's private reporting), and what's in scope.
+- **Secret scanning:** gitleaks runs in CI on every push and pull request.
+- **Not added:** a separate bandit step. Ruff already runs the same rules (flake8-bandit, `S`) on every commit, so it would only duplicate them.
