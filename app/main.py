@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import logging
+import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -19,6 +20,10 @@ from app.web import Viewer, error_page, get_viewer
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 # httpx logs every outbound URL at INFO. None of ours carry secrets, but keep logs to what we chose to log.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+# Render sets RENDER_GIT_COMMIT on every deploy: "which version is live?" is one request away.
+VERSION = os.environ.get("RENDER_GIT_COMMIT", "dev")[:7]
 
 
 def _viewer_or_anonymous(request: Request) -> Viewer:
@@ -68,8 +73,8 @@ def create_app() -> FastAPI:
             with SessionLocal() as db:
                 db.execute(text("SELECT 1"))
         except Exception:
-            return JSONResponse({"status": "degraded", "db": "unreachable"}, status_code=503)
-        return JSONResponse({"status": "ok"})
+            return JSONResponse({"status": "degraded", "db": "unreachable", "version": VERSION}, status_code=503)
+        return JSONResponse({"status": "ok", "version": VERSION})
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse | JSONResponse:

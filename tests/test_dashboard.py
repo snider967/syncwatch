@@ -170,7 +170,7 @@ def test_session_cookie_is_httponly_and_lax(client: TestClient, snaptrade: respx
 
 
 def test_healthz(client: TestClient) -> None:
-    assert client.get("/healthz").json() == {"status": "ok"}
+    assert client.get("/healthz").json() == {"status": "ok", "version": "dev"}
 
 
 def test_unknown_page_is_friendly_404(client: TestClient) -> None:
