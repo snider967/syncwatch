@@ -31,7 +31,7 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 | D-024 | Tests run on SQLite and Postgres; 90% coverage floor | Made |
 | D-025 | Refuse to start with unsafe production config | Made |
 | D-026 | Dependabot updates applied as my own commits | Made |
-| D-027 | Local tooling and private notes stay out of the repo | **Open**: clean old commits before going public |
+| D-027 | Local tooling and private notes stay out of the repo | Made |
 | D-028 | Fail safe on outages and bad data | Made |
 | D-029 | Signing keys refresh daily | Made |
 | D-030 | Short-lived anonymous sessions | Made |
@@ -204,9 +204,9 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 ## D-026 — Dependabot updates as my own commits
 - Merging a Dependabot PR adds a commit authored by the bot. I keep every commit in my own name, so I apply the same version bump in my own commit, and Dependabot closes its PR automatically (it did for #1 and #2).
 
-## D-027 — Local tooling and private notes stay out of the repo — open
+## D-027 — Local tooling and private notes stay out of the repo
 - Editor and tooling configuration (`.claude/`) and personal working notes (`vault/`) are git-ignored. The repo holds only what a reader needs: the app, its tests, and the docs in `docs/`.
-- Some early commits still contain those folders. Before the repo goes public, the history is rewritten to drop them, which needs a force-push.
+- Some early commits still contain those folders. The history is left as it is rather than rewritten: SnapTrade explicitly allows AI tools, and a force-push can't remove the copies GitHub keeps for pull requests anyway.
 
 ## D-028 — Fail safe on outages and bad data
 A line-by-line review found several ways a SnapTrade outage, a configuration change or unexpected
