@@ -32,7 +32,7 @@ async def request_logging_middleware(request: Request, call_next: Callable[[Requ
         raise
     duration_ms = (time.perf_counter() - start) * 1000
     response.headers["X-Request-ID"] = request_id
-    if request.url.path != "/healthz":  # keep-alive pings would drown everything else
+    if not request.url.path.startswith("/healthz"):  # keep-alive pings would drown everything else
         log.info(
             "request_id=%s %s %s -> %s in %.0fms",
             request_id,

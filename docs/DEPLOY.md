@@ -23,7 +23,7 @@ Keep both in your password manager. **If TOKEN_ENCRYPTION_KEY is lost or changed
    - `SNAPTRADE_CLIENT_ID`, `SNAPTRADE_CLIENT_SECRET`: Dashboard → OAuth Apps → your Test app.
    - `SNAPTRADE_CONSUMER_KEY`: your Commercial consumer key (only used to verify webhooks).
    - `TOKEN_ENCRYPTION_KEY`, `SESSION_SECRET`: from step 2.
-4. Deploy. The start command runs the database migrations first. Check `https://<your-url>/healthz` returns `{"status":"ok"}`.
+4. Deploy. The start command runs the database migrations first. Check `https://<your-url>/healthz/db` returns `{"status":"ok",...}` (that one also checks the database; plain `/healthz` doesn't, on purpose: D-039).
 
 ## 4. Tell SnapTrade about the URLs (Vivian)
 In the SnapTrade Dashboard:
@@ -37,4 +37,4 @@ In the SnapTrade Dashboard:
 4. Settings → tick "I understand" → Disconnect. You should see "SnapTrade confirmed…", and signing in again starts fresh.
 
 ## 6. Cold starts
-See DECISIONS D-020. Point a free uptime monitor (cron-job.org or UptimeRobot) at `https://<your-url>/healthz` every 10 minutes. Both GET and HEAD work. `/healthz` isn't written to the request log, so pings don't drown it.
+See DECISIONS D-020. Point a free uptime monitor (cron-job.org or UptimeRobot) at `https://<your-url>/healthz` every 10 minutes. Both GET and HEAD work. `/healthz` isn't written to the request log, so pings don't drown it, and it doesn't query the database, so pings don't keep Neon awake (D-039). Don't point the monitor at `/healthz/db`.

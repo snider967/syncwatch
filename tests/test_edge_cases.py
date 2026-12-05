@@ -337,8 +337,11 @@ def test_healthz_reports_database_outage(client: TestClient, monkeypatch: pytest
             return None
 
     monkeypatch.setattr(main, "SessionLocal", lambda: Broken())
-    resp = client.get("/healthz")
+    resp = client.get("/healthz/db")
     assert resp.status_code == 503 and resp.json()["db"] == "unreachable"
+    # Liveness doesn't touch the database: Render checks it every ~5 s, which would keep Neon's
+    # free compute awake around the clock, and a DB outage shouldn't restart a healthy process.
+    assert client.get("/healthz").status_code == 200
 
 
 def test_webhook_404_is_json(client: TestClient) -> None:

@@ -282,3 +282,14 @@ Found in the review loops on 2026-12-05 afternoon; each fix has a test that fail
 - **Back-off after a failed sync.** When SnapTrade is down or slow, a page-load sync can take ~40 s (two calls with 20 s timeouts) and nothing recorded the failure, so every page load tried again. After a failure (page load or sign-in) the dashboard shows the saved snapshot with a warning for 2 minutes. "Refresh status" still tries straight away.
 - **Process-local locks** (like the token-refresh lock, D-012): right for one instance on Render's free tier. With several instances, the row locks above still hold on Postgres; the back-off would simply be per instance.
 - **Token responses that omit fields** (RFC 6749 allows it): a refresh without `scope` keeps the granted scope; a refresh without a new `refresh_token` keeps the old one (if it was in fact invalidated, the next refresh gets `invalid_grant` and asks for sign-in, as before). A new sign-in never keeps an old grant's refresh token.
+
+## D-039 — `/healthz` doesn't touch the database
+Render health-checks every running web service every few seconds (not configurable), and `/healthz`
+ran `SELECT 1`. That would keep Neon's free compute awake around the clock: Neon only scales to zero
+after 5 idle minutes, and the free plan has 100 CU-hours a month, so at the smallest size (0.25 CU)
+it would run out around day 16 and Neon would suspend the database until the next month, possibly
+in the middle of SnapTrade's review. It would also make Render restart a healthy process during a
+database outage, which can't help.
+- `/healthz`: liveness only (GET/HEAD, version). Render's health check and the uptime monitor (D-020) use it.
+- `/healthz/db`: also checks the database; for a manual check after a deploy.
+- Neon now wakes only for real traffic. Check the CU-hours used in Neon's console a week after deploying (QUESTIONS B12).

@@ -69,7 +69,15 @@ def create_app() -> FastAPI:
     # HEAD too: uptime monitors (e.g. UptimeRobot's free plan) probe with HEAD by default.
     @app.api_route("/healthz", methods=["GET", "HEAD"])
     def healthz() -> JSONResponse:
-        """Liveness + DB check for Render's health check (and a keep-alive ping target)."""
+        """Liveness only, for Render's health check (every ~5 s) and the keep-alive ping. Deliberately
+        no database query: one every 5 s would keep Neon's free compute from ever scaling to zero and
+        use up its monthly allowance halfway through the month (D-039). A DB outage also shouldn't make
+        Render restart a healthy process."""
+        return JSONResponse({"status": "ok", "version": VERSION})
+
+    @app.api_route("/healthz/db", methods=["GET", "HEAD"])
+    def healthz_db() -> JSONResponse:
+        """Readiness including the database, for manual checks after a deploy."""
         try:
             with SessionLocal() as db:
                 db.execute(text("SELECT 1"))
