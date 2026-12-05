@@ -127,25 +127,35 @@ Draft (pick one you can explain well):
   FastAPI's built-in telemetry records `url.query` too. Both are off; my own request log records paths only.
 - A Stale connection's header said "last synced 5 hours ago" because I showed the newest account.
   For a health monitor the honest number is the oldest.
+- My `/healthz` ran `SELECT 1`. Render health-checks every few seconds, so Neon's free database could
+  never scale to zero and would have used its monthly compute by mid-month, then been suspended,
+  maybe during your review. Liveness and the database check are now separate endpoints. (D-039)
+- A page-load sync and a webhook re-sync could both insert the same new connection: a unique-constraint
+  500. I reproduced it deterministically by starting the second sync from inside the first one's
+  write, then serialized the write per user. (D-038)
 
 ## Architecture and scaling
 
 **Why sync code instead of async?**
 Draft: Simpler to read and explain at this scale. FastAPI runs sync handlers in a thread pool,
-and it lets me use a normal lock for refresh coordination. (D-003)
+and it lets me use a normal lock for refresh coordination. (D-003) The one async handler is the
+webhook endpoint, so it can cap the body while streaming; I caught that its database call ran on
+the event loop, stalling every request while the database answered, and moved it to the thread pool.
 
 **How would you scale past one instance?**
-Draft: Three changes: (1) the in-memory rate limiter moves to Redis; (2) the refresh lock already
-uses `SELECT ... FOR UPDATE`, which works across instances on Postgres; (3) webhook follow-up
-work moves from FastAPI background tasks to a queue, so it survives restarts and can be retried.
+Draft: Three changes: (1) the in-memory rate limiter and the sync back-off move to Redis; (2) the
+refresh lock and the sync's write already use `SELECT ... FOR UPDATE`, which works across instances
+on Postgres (the in-process locks just save a round trip); (3) webhook follow-up work moves from
+FastAPI background tasks to a queue, so it survives restarts and can be retried.
 
 **Why Neon instead of Render's Postgres?**
 Draft: Render's free Postgres is deleted 30 days after creation, and reviews can take longer than
 that. (D-006)
 
 **What would you improve next?**
-Draft: Demo mode for reviewers, email alerts on broken connections, a 30-day health history, and
-measuring time-to-detect.
+Draft: Demo mode, alerts and the 30-day history are built. Next: measure time-to-detect (webhook vs
+sync), move webhook follow-up work to a queue, and confirm the assumptions only a live test can
+(webhook signature format, `disabled_date`, user slots).
 
 ## Process
 
