@@ -50,8 +50,9 @@ def login(request: Request, db: Session = Depends(get_db)) -> Response:
         cookie, ws = create_session(db)
         set_session_cookie(response, cookie)
 
-    # Housekeeping: drop expired attempts (from any browser).
+    # Housekeeping: drop expired attempts and sessions (from any browser).
     db.execute(delete(AuthAttempt).where(AuthAttempt.created_at < utcnow() - ATTEMPT_TTL))
+    purge_expired(db)
     pkce = oauth_service.new_pkce()
     attempt = AuthAttempt(
         state=oauth_service.new_state(),

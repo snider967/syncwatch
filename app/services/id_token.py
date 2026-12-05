@@ -4,7 +4,6 @@ Checks (SnapTrade OAuth guide, section 6): RS256 signature against the JWKS key 
 `kid` matches, `iss`, `aud` = our client_id, `exp`, a recent `iat`, and our `nonce`.
 """
 
-import hmac
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -12,6 +11,7 @@ from typing import Any
 import jwt
 
 from app.config import get_settings
+from app.security import constant_time_equals
 from app.services.discovery import DiscoveryClient, DiscoveryError, discovery
 
 MAX_TOKEN_AGE_SECONDS = 300  # "iat is not implausibly old" - same 5 minutes as SnapTrade's example
@@ -75,7 +75,7 @@ def verify_id_token(id_token: Any, expected_nonce: str, disco: DiscoveryClient |
         raise IdTokenError("ID token has multiple audiences but azp is not this app.")
 
     nonce = claims.get("nonce")
-    if not isinstance(nonce, str) or not hmac.compare_digest(nonce, expected_nonce):
+    if not isinstance(nonce, str) or not constant_time_equals(nonce, expected_nonce):
         raise IdTokenError("ID token nonce does not match this sign-in attempt.")
 
     sub = claims.get("sub")

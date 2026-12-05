@@ -8,7 +8,7 @@ import pytest
 import respx
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 
 from app.config import get_settings
 from app.db import SessionLocal
@@ -413,3 +413,44 @@ def test_disconnect_with_undecryptable_token_still_deletes_data(
     assert not revoke.called
     with SessionLocal() as db:
         assert db.scalars(select(User)).first() is None
+
+
+def test_non_ascii_csrf_token_is_a_403_not_a_crash(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    assert client.post("/dashboard/refresh", data={"csrf_token": "café-ünïcode"}).status_code == 403
+
+
+def test_non_ascii_webhook_signature_is_a_401_not_a_crash(client: TestClient) -> None:
+    body = b'{"schemaVersion":"oauth_v1"}'
+    resp = client.post("/webhooks/snaptrade", content=body, headers={"Signature": "caf\xe9".encode("latin-1")})
+    assert resp.status_code == 401
+
+
+def test_anonymous_session_is_short_lived(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    client.get("/auth/login")
+    with SessionLocal() as db:
+        ws = db.scalars(select(WebSession)).one()
+    assert ws.user_id is None and ws.expires_at - utcnow() <= timedelta(hours=1)
+
+
+def test_signed_in_session_lasts_the_configured_ttl(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        ws = db.scalars(select(WebSession)).one()
+    assert ws.user_id is not None and ws.expires_at - utcnow() > timedelta(hours=11)
+
+
+def test_expired_sessions_are_purged_on_sign_in_attempts(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    from app.security import create_session
+
+    with SessionLocal() as db:
+        _, old = create_session(db)
+        old.expires_at = utcnow() - timedelta(minutes=1)
+        db.commit()
+    client.get("/auth/login")
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(WebSession)) == 1  # only the fresh one

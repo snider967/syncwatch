@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import User, WebhookEvent, utcnow
+from app.security import constant_time_equals
 from app.services.snaptrade_api import parse_timestamp
 from app.services.timeline import ATTEMPT_RESULTS
 
@@ -105,7 +106,7 @@ def signature_valid(raw_body: bytes, payload: Any, signature: str | None, consum
         return False
     candidates = (_sign(consumer_key, canonical_json(payload)), _sign(consumer_key, raw_body))
     # compare_digest takes constant time, so timing doesn't leak how much of the signature matched.
-    return any(hmac.compare_digest(c, signature.strip()) for c in candidates)
+    return any(constant_time_equals(c, signature.strip()) for c in candidates)
 
 
 def summarize_details(event_type: str, details: Any, attempt_result: Any = None) -> dict[str, Any] | None:

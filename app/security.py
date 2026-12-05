@@ -85,15 +85,19 @@ def load_session(request: Request, db: Session) -> WebSession | None:
     return ws
 
 
+ANONYMOUS_SESSION_TTL = timedelta(hours=1)  # pre-login sessions only need to outlive one sign-in
+
+
 def create_session(db: Session, user_id: int | None = None) -> tuple[str, WebSession]:
     """Create a new session row. Returns (signed cookie value, row). Caller commits."""
     settings = get_settings()
     session_id = secrets.token_urlsafe(32)
+    ttl = timedelta(hours=settings.session_ttl_hours) if user_id is not None else ANONYMOUS_SESSION_TTL
     ws = WebSession(
         id_hash=_hash(session_id),
         user_id=user_id,
         csrf_token=secrets.token_urlsafe(32),
-        expires_at=utcnow() + timedelta(hours=settings.session_ttl_hours),
+        expires_at=utcnow() + ttl,
     )
     db.add(ws)
     return _serializer(settings).dumps(session_id), ws
@@ -131,11 +135,17 @@ def clear_session_cookie(response: Response) -> None:
 # ---------------------------------------------------------------------------
 
 
+def constant_time_equals(a: str, b: str) -> bool:
+    """Timing-safe string comparison. hmac.compare_digest raises TypeError on non-ASCII str,
+    so compare UTF-8 bytes: attacker-supplied input must give False, never a 500."""
+    return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+
+
 def csrf_ok(ws: WebSession | None, submitted: str | None) -> bool:
     """Synchronizer-token check for state-changing POST forms."""
     if ws is None or not submitted:
         return False
-    return hmac.compare_digest(ws.csrf_token, submitted)
+    return constant_time_equals(ws.csrf_token, submitted)
 
 
 # ---------------------------------------------------------------------------
