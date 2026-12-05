@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install dependencies
+        run: uv sync --frozen
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy
+      - name: Tests
+        run: uv run pytest
+      - name: Migrations match models
+        run: uv run alembic upgrade head && uv run alembic check
+        env:
+          DATABASE_URL: sqlite:///./ci.db
+      - name: Dependency audit
+        run: uv export --frozen --no-dev --no-hashes -o requirements-audit.txt && uv run pip-audit -r requirements-audit.txt
