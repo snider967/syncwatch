@@ -264,3 +264,25 @@ def test_overlong_email_is_dropped_not_stored(client: TestClient, snaptrade: res
     assert _callback_with_claims(client, snaptrade, signer, email="e" * 400 + "@x.com") == 303
     with SessionLocal() as db:
         assert db.scalars(select(User)).one().email is None
+
+
+def test_wrong_algorithm_is_rejected_before_any_key_lookup() -> None:
+    """The header check stops HS256/none tokens before we fetch SnapTrade's keys (cheap + no amplification)."""
+    from app.services.id_token import IdTokenError, verify_id_token
+
+    class NoLookups:
+        def signing_key(self, kid: str) -> dict[str, object]:
+            raise AssertionError("must not look up keys for a token with the wrong algorithm")
+
+    hs256 = jwt.encode(
+        {"sub": SUB, "nonce": "n"},
+        "shared-secret-xxxxxxxxxxxxxxxxxxxxxxxx",
+        algorithm="HS256",
+        headers={"kid": "key-1"},
+    )
+    try:
+        verify_id_token(hs256, "n", disco=NoLookups())  # type: ignore[arg-type]
+    except IdTokenError as exc:
+        assert "algorithm" in str(exc)
+    else:
+        raise AssertionError("HS256 token was accepted")
