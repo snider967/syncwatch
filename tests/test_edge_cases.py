@@ -408,7 +408,7 @@ def test_disconnect_with_undecryptable_token_still_deletes_data(
     token = client.get("/settings").text.split('name="csrf_token" value="')[1].split('"')[0]
     _corrupt_tokens()
     revoke = snaptrade.post("https://api.snaptrade.com/oauth/revoke_token/").respond(status_code=200)
-    resp = client.post("/settings/disconnect", data={"csrf_token": token})
+    resp = client.post("/settings/disconnect", data={"csrf_token": token, "confirm": "yes"})
     assert resp.status_code == 200 and "SnapTrade Dashboard" in resp.text
     assert not revoke.called
     with SessionLocal() as db:

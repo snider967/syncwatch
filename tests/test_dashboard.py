@@ -128,7 +128,7 @@ def test_disconnect_revokes_then_deletes_everything(
         db.commit()
     revoke = snaptrade.post(REVOKE_URL).respond(status_code=200)
 
-    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client)})
+    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client), "confirm": "yes"})
     assert resp.status_code == 200 and "confirmed" in resp.text
     body = revoke.calls.last.request.content
     assert b"token=refresh-1" in body and b"token_type_hint=refresh_token" in body
@@ -143,7 +143,7 @@ def test_failed_revocation_keeps_data_and_says_so(
     mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
     sign_in(client, snaptrade, signer)
     snaptrade.post(REVOKE_URL).respond(status_code=503)
-    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client)})
+    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client), "confirm": "yes"})
     assert resp.status_code == 502 and "still active" in resp.text
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(User)) == 1
@@ -337,3 +337,24 @@ def test_pages_are_never_cached(client: TestClient) -> None:
 
 def test_unversioned_static_requests_are_not_marked_immutable(client: TestClient) -> None:
     assert "immutable" not in client.get("/static/style.css").headers.get("cache-control", "")
+
+
+def test_disconnect_without_confirmation_changes_nothing(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    revoke = snaptrade.post(REVOKE_URL).respond(status_code=200)
+    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client)})
+    assert resp.status_code == 400 and "Nothing was changed" in resp.text
+    assert not revoke.called
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(User)) == 1
+
+
+def test_disconnect_checkbox_is_required_in_the_form(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    assert 'name="confirm" value="yes" required' in client.get("/settings").text

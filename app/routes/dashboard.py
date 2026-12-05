@@ -185,12 +185,23 @@ def delete_user_data(db: Session, user: User) -> None:
 
 
 @router.post("/settings/disconnect")
-def disconnect(request: Request, csrf_token: str = Form(""), db: Session = Depends(get_db)) -> Response:
+def disconnect(
+    request: Request, csrf_token: str = Form(""), confirm: str = Form(""), db: Session = Depends(get_db)
+) -> Response:
     viewer = get_viewer(request, db)
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
     if not csrf_ok(viewer.session, csrf_token):
         return error_page(request, viewer, "Request expired", "Please reload the page and try again.", 403)
+    if confirm != "yes":  # the browser enforces the checkbox too; this covers non-browser clients
+        return render(
+            request,
+            "settings.html",
+            viewer,
+            status_code=400,
+            notice=None,
+            error="Tick the box to confirm. Nothing was changed.",
+        )
 
     user = viewer.user
     # Hold the same lock as token refresh, so a refresh can't rotate in a new pair mid-disconnect.

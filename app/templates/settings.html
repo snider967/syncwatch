@@ -35,6 +35,10 @@
      SnapTrade are not affected.</p>
   <form method="post" action="/settings/disconnect">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="checkbox">
+      <input type="checkbox" name="confirm" value="yes" required>
+      I understand this can't be undone.
+    </label>
     <button type="submit" class="button danger">Disconnect and delete my data</button>
   </form>
 </section>
