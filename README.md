@@ -7,7 +7,10 @@ event lands on a timeline.
 
 > Live app: _coming soon (Render)_ · Built by Vivian Snider as a SnapTrade Product Engineer application.
 
-![SyncWatch dashboard (demo page, fictional brokerages)](docs/images/demo-dashboard.jpg)
+<p>
+  <img src="docs/images/demo-dashboard.jpg" alt="SyncWatch dashboard on desktop (demo page, fictional brokerages)" width="66%">
+  <img src="docs/images/demo-mobile-dark.jpg" alt="The same dashboard on a phone in dark mode" width="30%">
+</p>
 
 **No brokerage handy?** The `/demo` page shows every state with clearly labelled made-up data.
 
