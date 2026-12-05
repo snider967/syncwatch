@@ -69,7 +69,7 @@ def new_nonce() -> str:
 
 class SnapTradeOAuthClient:
     def __init__(self, http: httpx.Client | None = None, disco: DiscoveryClient | None = None):
-        self._http = http or httpx.Client(timeout=15.0)
+        self._http = http or httpx.Client(timeout=httpx.Timeout(15.0, connect=5.0))
         self._disco = disco or discovery
 
     # --- Step 1: send the user to SnapTrade -----------------------------------------

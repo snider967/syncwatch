@@ -38,7 +38,7 @@ class OAuthEndpoints:
 
 class DiscoveryClient:
     def __init__(self, http: httpx.Client | None = None):
-        self._http = http or httpx.Client(timeout=10.0)
+        self._http = http or httpx.Client(timeout=httpx.Timeout(10.0, connect=5.0))
         self._lock = threading.Lock()
         self._endpoints: OAuthEndpoints | None = None
         self._endpoints_at = 0.0

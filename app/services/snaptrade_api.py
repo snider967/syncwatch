@@ -128,7 +128,8 @@ def parse_account(item: dict[str, Any]) -> Account:
 
 class SnapTradeApi:
     def __init__(self, http: httpx.Client | None = None):
-        self._http = http or httpx.Client(timeout=20.0)
+        # Listing accounts can be slow; connecting shouldn't be.
+        self._http = http or httpx.Client(timeout=httpx.Timeout(20.0, connect=5.0))
 
     def _get(self, path: str, access_token: str) -> Any:
         url = f"{get_settings().snaptrade_api_base.rstrip('/')}{path}"
