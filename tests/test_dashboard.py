@@ -405,3 +405,10 @@ def test_privacy_page_states_retention(client: TestClient) -> None:
 
 def test_privacy_page_explains_automatic_deletion(client: TestClient) -> None:
     assert "deleted automatically 30 days" in client.get("/privacy").text
+
+
+def test_link_preview_tags(client: TestClient) -> None:
+    page = client.get("/").text
+    assert 'property="og:title"' in page
+    assert 'content="http://testserver/static/og-image.jpg"' in page
+    assert client.get("/static/og-image.jpg").status_code == 200
