@@ -24,6 +24,7 @@ from app.security import (
 from app.services import id_token as id_token_service
 from app.services import oauth as oauth_service
 from app.services import sync as sync_service
+from app.services.retention import purge_abandoned_users
 from app.services.tokens import save_tokens
 from app.web import error_page, get_viewer
 
@@ -53,6 +54,7 @@ def login(request: Request, db: Session = Depends(get_db)) -> Response:
     # Housekeeping: drop expired attempts and sessions (from any browser).
     db.execute(delete(AuthAttempt).where(AuthAttempt.created_at < utcnow() - ATTEMPT_TTL))
     purge_expired(db)
+    purge_abandoned_users(db, utcnow())
     pkce = oauth_service.new_pkce()
     attempt = AuthAttempt(
         state=oauth_service.new_state(),

@@ -284,7 +284,7 @@ def test_resync_after_disconnect_does_not_recreate_data(
         def list_accounts(self, access_token: str):  # type: ignore[no-untyped-def]
             result = super().list_accounts(access_token)
             with SessionLocal() as other:  # the disconnect lands while we're mid-sync
-                from app.routes.dashboard import delete_user_data
+                from app.services.retention import delete_user_data
 
                 delete_user_data(other, other.get(User, uid))  # type: ignore[arg-type]
                 other.commit()
@@ -401,3 +401,7 @@ def test_old_events_are_deleted_on_sync(client: TestClient, snaptrade: respx.Moc
 
 def test_privacy_page_states_retention(client: TestClient) -> None:
     assert "deleted after 90 days" in client.get("/privacy").text
+
+
+def test_privacy_page_explains_automatic_deletion(client: TestClient) -> None:
+    assert "deleted automatically 30 days" in client.get("/privacy").text

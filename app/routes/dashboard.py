@@ -5,25 +5,20 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import get_db
 from app.models import (
-    AccountSnapshot,
-    AuthAttempt,
-    ConnectionSnapshot,
     OAuthToken,
-    User,
-    WebhookEvent,
-    WebSession,
     utcnow,
 )
 from app.security import clear_session_cookie, csrf_ok
 from app.services import sync as sync_service
 from app.services.demo import build_demo
 from app.services.oauth import OAuthError, oauth_client
+from app.services.retention import delete_user_data
 from app.services.snaptrade_api import SnapTradeApiError
 from app.services.tokens import ApiUnauthorized, ReauthRequired, load_refresh_token, user_lock
 from app.web import Viewer, error_page, get_viewer, render
@@ -170,18 +165,6 @@ def update_alerts(
     viewer.user.alerts_opt_in = alerts_opt_in == "on"
     db.commit()
     return RedirectResponse("/settings?notice=saved", status_code=303)
-
-
-def delete_user_data(db: Session, user: User) -> None:
-    """Remove everything SyncWatch stores about this user. SQLite doesn't enforce FK cascades
-    by default, so each table is cleared explicitly."""
-    uid = user.id
-    session_hashes = list(db.scalars(select(WebSession.id_hash).where(WebSession.user_id == uid)))
-    if session_hashes:
-        db.execute(delete(AuthAttempt).where(AuthAttempt.web_session_hash.in_(session_hashes)))
-    for model in (WebhookEvent, AccountSnapshot, ConnectionSnapshot, OAuthToken, WebSession):
-        db.execute(delete(model).where(model.user_id == uid))
-    db.delete(user)
 
 
 @router.post("/settings/disconnect")

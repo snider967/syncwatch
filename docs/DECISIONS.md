@@ -42,6 +42,7 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-033 | Disconnect needs explicit confirmation | Made |
 | D-034 | Operational edges: HEAD support, friendly 500s, random test order | Made |
 | D-035 | Webhook events kept for 90 days | Made |
+| D-036 | Abandoned accounts deleted after 30 days | Made |
 
 ---
 
@@ -258,3 +259,12 @@ Events were stored until the user disconnected. Now each sync deletes that user'
 `EVENT_RETENTION_DAYS` (default 90, minimum 31 because the outage history looks back 30 days).
 Why: storing less is the privacy default, and Neon's free tier is 0.5 GB. Deleting during the sync
 avoids needing a scheduler on Render's free plan. The privacy page states the 90 days.
+
+## D-036 — Abandoned accounts deleted after 30 days
+A user whose tokens are gone (expired, revoked in the SnapTrade Dashboard, or `invalid_grant`) can't
+be monitored any more, but their email and snapshots would otherwise stay forever. Such users are
+deleted 30 days after their last sign-in. Users who still have working tokens are kept however long
+it's been, because SyncWatch keeps monitoring them (webhooks, alerts).
+- **When:** during the housekeeping that runs on every `/auth/login`, at most 50 users per request, since Render's free tier has no scheduler.
+- **Where:** `app/services/retention.py`, which also now owns `delete_user_data` (shared with Disconnect).
+- Stated on the privacy page.
