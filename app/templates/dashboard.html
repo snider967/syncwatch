@@ -1,15 +1,21 @@
 {% extends "base.html" %}
-{% block title %}Connection health{% endblock %}
+{% block title %}{% if demo %}Demo · {% endif %}Connection health{% endblock %}
 {% block content %}
+{% if demo %}
+<p class="notice demo" role="note"><strong>Demo:</strong> this page shows made-up connections in every state, so you can
+  see what SyncWatch does without connecting a brokerage. <a href="/auth/login">Sign in with SnapTrade</a> to check your own.</p>
+{% endif %}
 <div class="heading-row">
   <div>
     <h1>Connection health</h1>
     <p class="muted small">Checked with SnapTrade {{ relative_time(last_synced_at) }}.</p>
   </div>
+  {% if not demo %}
   <form method="post" action="/dashboard/refresh">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="button">Refresh status</button>
   </form>
+  {% endif %}
 </div>
 
 {% set notices = {"refreshed": "Status refreshed from SnapTrade.", "cooldown": "Status was refreshed less than a minute ago. Try again shortly.", "refresh_failed": "SnapTrade didn't respond. Showing the last known status."} %}

@@ -81,3 +81,5 @@ th { color: var(--muted); font-weight: 600; }
 .event.connection_broken strong { color: var(--broken); }
 .event.connection_fixed strong { color: var(--healthy); }
 .site-footer { color: var(--muted); font-size: .85rem; padding-bottom: 2rem; }
+.actions { display: flex; gap: .75rem; flex-wrap: wrap; }
+.notice.demo { background: var(--stale-bg); border: 1px dashed var(--stale); margin-bottom: 1rem; }

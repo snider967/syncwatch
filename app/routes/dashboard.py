@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.security import clear_session_cookie, csrf_ok
 from app.services import sync as sync_service
+from app.services.demo import build_demo
 from app.services.oauth import OAuthError, oauth_client
 from app.services.snaptrade_api import SnapTradeApiError
 from app.services.tokens import ApiUnauthorized, ReauthRequired, load_refresh_token, user_lock
@@ -82,6 +83,26 @@ def dashboard(request: Request, db: Session = Depends(get_db)) -> Response:
         notice=request.query_params.get("notice"),
         stale_after_hours=get_settings().stale_after_hours,
         last_synced_at=viewer.user.last_synced_at,
+    )
+
+
+@router.get("/demo")
+def demo(request: Request, db: Session = Depends(get_db)) -> Response:
+    """Public demo with labelled fixture data in every state. No sign-in, no SnapTrade calls."""
+    viewer = get_viewer(request, db)
+    data = build_demo(utcnow())
+    return render(
+        request,
+        "dashboard.html",
+        viewer,
+        demo=True,
+        connections=data.connections,
+        names=data.names,
+        events=data.events,
+        load_error=None,
+        notice=None,
+        stale_after_hours=get_settings().stale_after_hours,
+        last_synced_at=data.last_synced_at,
     )
 
 

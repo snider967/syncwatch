@@ -214,3 +214,29 @@ def test_dashboard_re_reads_snaptrade_when_snapshot_is_old(
     with SessionLocal() as db:
         user = db.scalars(select(User)).one()
         assert user.last_synced_at is not None and utcnow() - user.last_synced_at < timedelta(minutes=1)
+
+
+def test_demo_page_shows_every_state_without_sign_in(client: TestClient) -> None:
+    resp = client.get("/demo")
+    assert resp.status_code == 200
+    page = resp.text
+    assert "Demo:" in page and "made-up connections" in page
+    for badge in ("badge broken", "badge stale", "badge healthy"):
+        assert badge in page
+    assert "maintenance mode" in page
+    assert "Initial sync in progress" in page
+    assert "Refresh status" not in page  # no actions on fixture data
+    assert page.index("Northstar Trading") < page.index("Harbour Investing") < page.index("Maple Leaf Brokerage")
+
+
+def test_demo_does_not_touch_the_database_or_snaptrade(client: TestClient) -> None:
+    with respx.mock(assert_all_called=False) as router:
+        client.get("/demo")
+        assert router.calls.call_count == 0
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0
+        assert db.scalar(select(func.count()).select_from(WebhookEvent)) == 0
+
+
+def test_landing_page_links_to_demo(client: TestClient) -> None:
+    assert 'href="/demo"' in client.get("/").text
