@@ -211,3 +211,30 @@ def test_signature_checker_script(tmp_path: Any, capsys: Any) -> None:
     assert main(["x", str(f), sign(body)]) == 0
     assert "raw body bytes:                      MATCH" in capsys.readouterr().out
     assert main(["x", str(f), "nope"]) == 1
+
+
+def test_overlong_or_odd_ids_do_not_crash_storage(client: TestClient) -> None:
+    add_user()
+    resp = send(client, payload(webhookId="w-ok", connectionId="x" * 500, accountId=12345))
+    assert resp.status_code == 200 and resp.json()["result"] == "stored"
+    [e] = events()
+    assert e.connection_id is None and e.account_id is None
+
+
+def test_overlong_webhook_id_is_rejected_cleanly(client: TestClient) -> None:
+    add_user()
+    resp = send(client, payload(webhookId="w" * 65))
+    assert resp.status_code == 400 and "webhookId" in resp.json()["error"]
+
+
+def test_unknown_holdings_parts_are_stored_as_other(client: TestClient) -> None:
+    add_user()
+    send(
+        client,
+        payload(
+            eventType="ACCOUNT_HOLDINGS_UPDATED",
+            details={"positions": {"success": False}, "secret_field_name": {"success": False}},
+        ),
+    )
+    [e] = events()
+    assert e.details_json == json.dumps({"failed": ["other", "positions"]})

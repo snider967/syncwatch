@@ -80,6 +80,18 @@ class WebhookOutcome:
     event_type: str | None = None
 
 
+# Known parts of an ACCOUNT_HOLDINGS_UPDATED `details` object; anything else is stored as "other".
+HOLDINGS_PARTS = {"positions", "balances", "orders", "total_value"}
+MAX_ID_LENGTH = 64  # matches the DB columns; SnapTrade's IDs are 36-character UUIDs
+
+
+def _short_id(value: Any) -> str | None:
+    """Accept an ID only if it's a non-empty string that fits the column (else store nothing)."""
+    if isinstance(value, str) and 0 < len(value) <= MAX_ID_LENGTH:
+        return value
+    return None
+
+
 def _sign(key: str, message: bytes) -> str:
     return base64.b64encode(hmac.new(key.encode(), message, hashlib.sha256).digest()).decode()
 
@@ -104,7 +116,11 @@ def summarize_details(event_type: str, details: Any, attempt_result: Any = None)
         return None
     if event_type == "ACCOUNT_HOLDINGS_UPDATED":
         failed = sorted(
-            k for k, v in details.items() if isinstance(v, dict) and v.get("success") is False and isinstance(k, str)
+            {
+                k if k in HOLDINGS_PARTS else "other"
+                for k, v in details.items()
+                if isinstance(v, dict) and v.get("success") is False
+            }
         )
         return {"failed": failed} if failed else None
     return None
@@ -137,9 +153,9 @@ def verify_and_parse(raw_body: bytes, signature: str | None, now: datetime | Non
         raise WebhookRejected("event timestamp is in the future")
 
     # Tolerate the "webookId" misspelling seen in some of SnapTrade's examples.
-    webhook_id = payload.get("webhookId") or payload.get("webookId")
-    if not isinstance(webhook_id, str) or not webhook_id:
-        raise WebhookRejected("missing webhookId")
+    webhook_id = _short_id(payload.get("webhookId") or payload.get("webookId"))
+    if webhook_id is None:
+        raise WebhookRejected("missing or invalid webhookId")
     payload["webhookId"] = webhook_id
     payload["_parsed_timestamp"] = ts
     return payload
@@ -159,8 +175,8 @@ def store_event(db: Session, payload: dict[str, Any]) -> WebhookOutcome:
         webhook_id=payload["webhookId"],
         user_id=user.id,
         event_type=event_type,
-        connection_id=payload.get("connectionId"),
-        account_id=payload.get("accountId"),
+        connection_id=_short_id(payload.get("connectionId")),
+        account_id=_short_id(payload.get("accountId")),
         event_timestamp=payload["_parsed_timestamp"],
         details_json=json.dumps(summary) if summary else None,
     )
