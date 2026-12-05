@@ -13,6 +13,8 @@
   }
 }
 * { box-sizing: border-box; }
+:root { color-scheme: light dark; }  /* native controls (checkboxes, scrollbars) follow the theme */
+input[type=checkbox] { accent-color: var(--accent); }
 body { margin: 0; background: var(--bg); color: var(--fg); }
 .wrap { max-width: 920px; margin: 0 auto; padding: 0 1rem; }
 a { color: var(--accent); }
