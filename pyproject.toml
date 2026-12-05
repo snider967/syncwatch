@@ -1,0 +1,52 @@
+[project]
+name = "syncwatch"
+version = "0.1.0"
+description = "Monitor the health of your SnapTrade brokerage connections."
+requires-python = ">=3.13"
+dependencies = [
+    "alembic>=1.20.1",
+    "cryptography>=51.0.1",
+    "fastapi>=0.165.1",
+    "httpx>=0.29.0",
+    "itsdangerous>=2.2.0",
+    "jinja2>=3.1.6",
+    "psycopg[binary]>=3.3.9",
+    "pydantic-settings>=2.16.4",
+    "pyjwt[crypto]>=2.15.1",
+    "python-multipart>=0.0.34",
+    "sqlalchemy>=2.1.10",
+    "uvicorn[standard]>=0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pip-audit>=2.10.1",
+    "pytest>=9.2.0",
+    "respx>=0.23.1",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM"]
+ignore = ["B008"]  # FastAPI's Depends()/Form() defaults are the intended pattern
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+files = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+pythonpath = ["."]
