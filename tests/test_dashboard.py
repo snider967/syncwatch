@@ -251,3 +251,18 @@ def test_missing_webhook_scope_is_explained(client: TestClient, snaptrade: respx
         row.scope = "openid email read"
         db.commit()
     assert "notifications are off" in client.get("/dashboard").text
+
+
+def test_privacy_page_and_footer_link(client: TestClient) -> None:
+    assert 'href="/privacy"' in client.get("/").text
+    page = client.get("/privacy")
+    assert page.status_code == 200 and "What it never stores" in page.text
+
+
+def test_robots_txt_hides_private_pages(client: TestClient) -> None:
+    body = client.get("/robots.txt").text
+    assert "Disallow: /" in body and "Allow: /demo" in body
+
+
+def test_favicon_is_served(client: TestClient) -> None:
+    assert client.get("/static/favicon.svg").status_code == 200

@@ -92,6 +92,18 @@ def _has_webhook_scope(db: Session, user_id: int) -> bool:
     return row is not None and "webhook" in row.scope.split()
 
 
+@router.get("/privacy")
+def privacy(request: Request, db: Session = Depends(get_db)) -> Response:
+    return render(request, "privacy.html", get_viewer(request, db))
+
+
+@router.get("/robots.txt")
+def robots() -> Response:
+    # Nothing here is useful to search engines except the landing and demo pages.
+    rules = ["User-agent: *", "Allow: /$", "Allow: /demo", "Allow: /privacy", "Disallow: /"]
+    return Response("\n".join(rules) + "\n", media_type="text/plain")
+
+
 @router.get("/demo")
 def demo(request: Request, db: Session = Depends(get_db)) -> Response:
     """Public demo with labelled fixture data in every state. No sign-in, no SnapTrade calls."""

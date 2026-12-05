@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Privacy and data{% endblock %}
+{% block content %}
+<h1>Privacy and data</h1>
+
+<section class="card">
+  <h2>What SyncWatch stores</h2>
+  <ul>
+    <li><strong>Your SnapTrade user ID</strong> and <strong>email address</strong> (with whether SnapTrade has verified it), so it can recognise you.</li>
+    <li><strong>Access tokens from SnapTrade</strong>, encrypted. They let SyncWatch read your connection status and nothing else.</li>
+    <li><strong>A snapshot of each connection and account</strong>: brokerage name, whether the connection is disabled, the last 4 characters of each account number, and when each part last synced.</li>
+    <li><strong>Connection events</strong> SnapTrade sends (broken, fixed, synced), keeping only the event type, time, and which sync parts failed.</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>What it never stores or sees</h2>
+  <ul>
+    <li>Your brokerage username, password or two-factor codes. You only ever enter those at SnapTrade or your brokerage.</li>
+    <li>Balances, positions, holdings values or transaction details.</li>
+    <li>Full account numbers.</li>
+  </ul>
+  <p class="muted">SyncWatch asks for read-only access and can't place trades or change your connections.</p>
+</section>
+
+<section class="card">
+  <h2>Deleting your data</h2>
+  <p>Go to <strong>Settings → Disconnect and delete my data</strong>. SyncWatch revokes its access at SnapTrade and deletes everything listed above.
+     You can also revoke SyncWatch from the SnapTrade Dashboard at any time; it will then ask you to sign in again.</p>
+</section>
+
+<section class="card">
+  <h2>Cookies</h2>
+  <p>One cookie, needed to keep you signed in. It holds a random session ID, nothing else. No analytics or tracking.</p>
+</section>
+{% endblock %}

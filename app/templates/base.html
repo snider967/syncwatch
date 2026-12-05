@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}SyncWatch{% endblock %} · SyncWatch</title>
   <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+  <link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
+  <meta name="description" content="Check whether your SnapTrade brokerage connections are healthy, stale or broken.">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -27,7 +29,8 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="wrap site-footer">
-    <p>SyncWatch is a read-only monitor built on the SnapTrade API. It can't trade or change your connections.</p>
+    <p>SyncWatch is a read-only monitor built on the SnapTrade API. It can't trade or change your connections.
+      · <a href="/privacy">Privacy and data</a> · <a href="/demo">Demo</a></p>
   </footer>
 </body>
 </html>
