@@ -56,6 +56,8 @@ flowchart LR
   A <--> DB[(Neon Postgres<br/>encrypted tokens,<br/>snapshots, events)]
 ```
 
+Sequence diagrams for sign-in, token refresh, webhooks and status rules: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 | Path | File |
 |---|---|
 | OAuth client (authorize URL, exchange, refresh, revoke) | [app/services/oauth.py](app/services/oauth.py) |
