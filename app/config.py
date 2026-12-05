@@ -42,6 +42,8 @@ class Settings(BaseSettings):
     auto_refresh_minutes: int = Field(default=15, ge=1)
     # 4h: accepts SnapTrade's 3 retries (30 min, then exponential). Dedupe + timestamp-aware health
     # rules make late or replayed events harmless (DECISIONS D-011).
+    # Webhook events older than this are deleted during each sync (privacy; Neon's free tier is 0.5 GB).
+    event_retention_days: int = Field(default=90, ge=31)
     webhook_max_age_seconds: int = Field(default=4 * 3600, ge=60)
 
     # --- Email alerts (optional; off unless SMTP_HOST and ALERT_FROM_EMAIL are set) ---

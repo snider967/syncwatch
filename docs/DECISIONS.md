@@ -41,6 +41,7 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-032 | Dashboard and landing-page polish | Made |
 | D-033 | Disconnect needs explicit confirmation | Made |
 | D-034 | Operational edges: HEAD support, friendly 500s, random test order | Made |
+| D-035 | Webhook events kept for 90 days | Made |
 
 ---
 
@@ -251,3 +252,9 @@ JavaScript (D-015), and a checkbox is more accessible.
 - **HEAD requests:** `/` and `/healthz` accept HEAD. Uptime monitors (including UptimeRobot's free plan, the D-020 recommendation) probe with HEAD, and FastAPI's default 405 would read as downtime.
 - **Friendly 500s:** unexpected exceptions render the normal error page; the traceback goes to the logs only. `/webhooks/*` returns a JSON 500 so SnapTrade retries.
 - **Random test order:** `pytest-randomly` shuffles the suite on every run (the seed is printed), so tests can't quietly depend on each other. Third-party deprecation warnings are filtered by exact message; `SyntaxWarning` is an error.
+
+## D-035 — Webhook events kept for 90 days
+Events were stored until the user disconnected. Now each sync deletes that user's events older than
+`EVENT_RETENTION_DAYS` (default 90, minimum 31 because the outage history looks back 30 days).
+Why: storing less is the privacy default, and Neon's free tier is 0.5 GB. Deleting during the sync
+avoids needing a scheduler on Render's free plan. The privacy page states the 90 days.

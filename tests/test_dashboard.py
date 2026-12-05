@@ -370,3 +370,34 @@ def test_404_keeps_the_signed_in_header(client: TestClient, snaptrade: respx.Moc
     sign_in(client, snaptrade, signer)
     page = client.get("/does-not-exist")
     assert page.status_code == 404 and "Sign out" in page.text
+
+
+def test_old_events_are_deleted_on_sync(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+        db.add(
+            WebhookEvent(
+                webhook_id="old",
+                user_id=uid,
+                event_type="CONNECTION_FIXED",
+                event_timestamp=utcnow() - timedelta(days=91),
+            )
+        )
+        db.add(
+            WebhookEvent(
+                webhook_id="new",
+                user_id=uid,
+                event_type="CONNECTION_FIXED",
+                event_timestamp=utcnow() - timedelta(days=89),
+            )
+        )
+        db.commit()
+    client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
+    with SessionLocal() as db:
+        assert [e.webhook_id for e in db.scalars(select(WebhookEvent))] == ["new"]
+
+
+def test_privacy_page_states_retention(client: TestClient) -> None:
+    assert "deleted after 90 days" in client.get("/privacy").text

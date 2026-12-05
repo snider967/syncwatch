@@ -3,7 +3,7 @@ and assemble the dashboard view from snapshots + webhook events."""
 
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -76,6 +76,9 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
     for gone in (*existing_conns.values(), *existing_accts.values()):
         db.delete(gone)
     user.last_synced_at = now
+    # Retention: the outage history needs 30 days; keep 90 and drop the rest.
+    cutoff = now - timedelta(days=get_settings().event_retention_days)
+    db.execute(delete(WebhookEvent).where(WebhookEvent.user_id == user_id, WebhookEvent.event_timestamp < cutoff))
     db.commit()
 
     for connection_id in newly_disabled:
