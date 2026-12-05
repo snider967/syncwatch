@@ -102,45 +102,16 @@ class OutageSummary:
         return f"{self.incidents} outage{plural} in the last 30 days, broken for about {amount} in total."
 
 
-def outage_summary(
-    events: list[WebhookEvent], now: datetime, currently_broken: bool, window: timedelta = timedelta(days=30)
-) -> OutageSummary:
-    """Sum the time between each CONNECTION_BROKEN and the next CONNECTION_FIXED within the window.
-
-    An outage still open at the end counts until `now` if the connection is broken now. If it
-    isn't (we missed the FIXED webhook), it's counted as one incident with unknown length (0).
-    """
-    start = now - window
-    relevant = sorted(
-        (e for e in events if e.event_type in ("CONNECTION_BROKEN", "CONNECTION_FIXED")),
-        key=lambda e: e.event_timestamp,
-    )
-    incidents = 0
-    total = timedelta()
-    broken_since: datetime | None = None
-    for e in relevant:
-        if e.event_type == "CONNECTION_BROKEN":
-            if broken_since is None:
-                broken_since = e.event_timestamp
-        elif broken_since is not None:  # FIXED closes an open outage
-            if e.event_timestamp >= start:
-                incidents += 1
-                total += e.event_timestamp - max(broken_since, start)
-            broken_since = None
-        elif e.event_timestamp >= start:
-            # FIXED with no BROKEN seen (it broke before our records began): count it, length unknown.
-            incidents += 1
-    if broken_since is not None and (currently_broken or broken_since >= start):
-        incidents += 1
-        if currently_broken:
-            total += now - max(broken_since, start)
-    return OutageSummary(incidents=incidents, broken_for=total)
-
-
 def outage_intervals(
     events: list[WebhookEvent], now: datetime, currently_broken: bool
 ) -> list[tuple[datetime, datetime]]:
-    """Broken periods as (start, end) pairs. An unknown-length outage (missed FIXED) is a point."""
+    """Broken periods as (start, end) pairs, oldest first. The single source of truth for outages.
+
+    * BROKEN ... FIXED            -> (broken, fixed)
+    * BROKEN, still broken now    -> (broken, now)
+    * BROKEN, but FIXED was missed -> a point (broken, broken): an incident of unknown length
+    * FIXED with no BROKEN seen    -> a point (fixed, fixed): it broke before our records began
+    """
     relevant = sorted(
         (e for e in events if e.event_type in ("CONNECTION_BROKEN", "CONNECTION_FIXED")),
         key=lambda e: e.event_timestamp,
@@ -148,14 +119,31 @@ def outage_intervals(
     intervals: list[tuple[datetime, datetime]] = []
     broken_since: datetime | None = None
     for e in relevant:
-        if e.event_type == "CONNECTION_BROKEN" and broken_since is None:
-            broken_since = e.event_timestamp
-        elif e.event_type == "CONNECTION_FIXED" and broken_since is not None:
+        if e.event_type == "CONNECTION_BROKEN":
+            if broken_since is None:
+                broken_since = e.event_timestamp
+        elif broken_since is not None:
             intervals.append((broken_since, e.event_timestamp))
             broken_since = None
+        else:
+            intervals.append((e.event_timestamp, e.event_timestamp))
     if broken_since is not None:
         intervals.append((broken_since, now if currently_broken else broken_since))
     return intervals
+
+
+def outage_summary(
+    events: list[WebhookEvent], now: datetime, currently_broken: bool, window: timedelta = timedelta(days=30)
+) -> OutageSummary:
+    """Count outages that overlap the window and sum the broken time inside it."""
+    start = now - window
+    incidents = 0
+    total = timedelta()
+    for begin, end in outage_intervals(events, now, currently_broken):
+        if end >= start:
+            incidents += 1
+            total += max(end - max(begin, start), timedelta())
+    return OutageSummary(incidents=incidents, broken_for=total)
 
 
 def daily_history(events: list[WebhookEvent], now: datetime, currently_broken: bool, days: int = 30) -> list[bool]:
