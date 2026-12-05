@@ -4,12 +4,12 @@ How SyncWatch got here, grouped by what changed and why. Commit-level detail is 
 the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Unreleased — afternoon review loops (2026-12-05)
-Thirteen review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
+Fourteen review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
 
 **Reliability**
 - Two syncs for one user (page load + webhook re-sync) can no longer collide on a new connection (was a 500).
 - A disconnect during a sync's write can't fail the sync or leave rows behind.
-- When SnapTrade is down or slow, the dashboard backs off for 2 minutes instead of waiting up to ~40 s on every page load.
+- When SnapTrade is down or slow, the dashboard backs off for 2 minutes instead of waiting up to ~40 s on every page load (also after a failed sign-in sync or "Refresh status").
 - Token responses that omit `scope` or `refresh_token` no longer lose the granted scope or sign the user out early.
 - A break seen only by the sync (no webhook) now shows on the 30-day strip and in the outage summary.
 - The webhook endpoint and the 404/500 pages no longer run database calls on the event loop, where a slow database stalled every request.
@@ -22,7 +22,7 @@ Thirteen review → fix → verify loops; every fix has a test that failed on th
 - An ID token whose `azp` names another client is rejected.
 - No "broken" email for a connection that already works again; one email per cooldown even under concurrent webhooks.
 
-**Quality:** 294 tests (from 265), 96% line and branch coverage.
+**Quality:** 295 tests (from 265), 96% line and branch coverage.
 
 ## 0.3 — Hardening and quality (2026-12-05)
 A line-by-line review of every file, then repeated review → fix → verify loops.

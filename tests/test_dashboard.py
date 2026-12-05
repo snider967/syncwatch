@@ -574,3 +574,21 @@ def test_disconnect_during_a_sync_write_leaves_nothing_behind(
         assert db.get(User, uid) is None
         assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0
         assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 0
+
+
+def test_failed_manual_refresh_does_not_retry_on_the_redirect(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        user = db.scalars(select(User)).one()
+        user.last_synced_at = utcnow() - timedelta(hours=1)  # old enough for a page-load sync
+        db.commit()
+    token = csrf(client)
+    down = snaptrade.get(f"{API}/authorizations").respond(status_code=503)
+    resp = client.post("/dashboard/refresh", data={"csrf_token": token})
+    assert resp.headers["location"] == "/dashboard?notice=refresh_failed"
+    calls = down.call_count
+    client.get(resp.headers["location"])
+    assert down.call_count == calls  # the redirect shows the saved snapshot instead of waiting again

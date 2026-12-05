@@ -155,6 +155,7 @@ def refresh(
         return _signed_out(request, db, viewer)
     except (SnapTradeApiError, ApiUnauthorized, OAuthError):
         db.rollback()
+        sync_service.note_auto_refresh_failed(user.id)  # so the redirect doesn't try (and wait) again
         return RedirectResponse("/dashboard?notice=refresh_failed", status_code=303)
     return RedirectResponse("/dashboard?notice=refreshed", status_code=303)
 
