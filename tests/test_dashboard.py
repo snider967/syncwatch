@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 
+import pytest
 import respx
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
@@ -482,3 +483,49 @@ def test_successful_sync_clears_the_back_off(client: TestClient, snaptrade: resp
     assert sync_service.auto_refresh_backing_off(uid)
     client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
     assert not sync_service.auto_refresh_backing_off(uid)
+
+
+def test_overlapping_syncs_for_one_user_do_not_collide(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A page-load sync and a webhook re-sync both find a brand-new connection. Without serializing the
+    # write, both insert it and one fails on the unique constraint (a 500 on the dashboard).
+    import threading
+
+    from app.services import sync as sync_service
+
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+
+    errors: list[BaseException] = []
+
+    def other_sync() -> None:
+        try:
+            with SessionLocal() as db:
+                sync_service.refresh_user_snapshots(db, uid)
+        except BaseException as exc:
+            errors.append(exc)
+
+    real_get_settings = sync_service.get_settings
+    started: list[threading.Thread] = []
+
+    def get_settings_then_race():  # type: ignore[no-untyped-def]
+        # Called mid-write, after the new rows are added but before they're flushed.
+        if not started:
+            t = threading.Thread(target=other_sync)
+            started.append(t)
+            t.start()
+            t.join(timeout=1)  # without a lock, the other sync finishes here
+        return real_get_settings()
+
+    monkeypatch.setattr(sync_service, "get_settings", get_settings_then_race)
+    with SessionLocal() as db:
+        sync_service.refresh_user_snapshots(db, uid)
+    started[0].join(timeout=10)
+    assert not errors
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 1
+        assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 1

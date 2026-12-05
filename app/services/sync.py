@@ -12,7 +12,7 @@ from app.config import get_settings
 from app.models import AccountSnapshot, ConnectionSnapshot, User, WebhookEvent, utcnow
 from app.services import alerts
 from app.services.health import ConnectionHealth, Status, evaluate_connection
-from app.services.snaptrade_api import SnapTradeApi, snaptrade_api
+from app.services.snaptrade_api import Account, Connection, SnapTradeApi, snaptrade_api
 from app.services.timeline import TimelineEntry, daily_history, describe, outage_summary
 from app.services.tokens import call_with_token
 
@@ -28,6 +28,17 @@ _failed_lock = threading.Lock()
 
 AlertScheduler = Callable[[int, list[str]], None]
 
+# One sync per user at a time. A page load and a webhook re-sync can overlap; both would insert the
+# same new connection (unique constraint -> 500) or delete the same row twice. Process-local, like
+# the token refresh lock: one instance on Render's free tier.
+_sync_locks: dict[int, threading.Lock] = {}
+_sync_locks_guard = threading.Lock()
+
+
+def _sync_lock(user_id: int) -> threading.Lock:
+    with _sync_locks_guard:
+        return _sync_locks.setdefault(user_id, threading.Lock())
+
 
 def refresh_user_snapshots(
     db: Session, user_id: int, api: SnapTradeApi | None = None, schedule_alerts: AlertScheduler | None = None
@@ -41,6 +52,20 @@ def refresh_user_snapshots(
     api = api or snaptrade_api
     connections = call_with_token(db, user_id, api.list_connections)
     accounts = call_with_token(db, user_id, api.list_accounts)
+    # Only the write is serialized: an overlapping sync never waits on SnapTrade's answers.
+    with _sync_lock(user_id):
+        newly_disabled = _store(db, user_id, connections, accounts)
+
+    if newly_disabled:
+        if schedule_alerts is not None:
+            schedule_alerts(user_id, newly_disabled)
+        else:
+            for connection_id in newly_disabled:
+                alerts.maybe_alert_broken(db, user_id, connection_id)
+
+
+def _store(db: Session, user_id: int, connections: list[Connection], accounts: list[Account]) -> list[str]:
+    """Replace the user's snapshots with SnapTrade's answer; returns the connections that just broke."""
     now = utcnow()
 
     # An explicit SELECT, not db.get(): get() can answer from the session's identity map, which
@@ -50,7 +75,7 @@ def refresh_user_snapshots(
         # The user disconnected while we were talking to SnapTrade (e.g. a background re-sync
         # after a webhook). Don't recreate data for someone who asked us to delete it.
         db.rollback()
-        return
+        return []
 
     # Two queries for all existing rows instead of one per connection/account.
     existing_conns = {
@@ -103,13 +128,7 @@ def refresh_user_snapshots(
     cutoff = now - timedelta(days=get_settings().event_retention_days)
     db.execute(delete(WebhookEvent).where(WebhookEvent.user_id == user_id, WebhookEvent.event_timestamp < cutoff))
     db.commit()
-
-    if newly_disabled:
-        if schedule_alerts is not None:
-            schedule_alerts(user_id, newly_disabled)
-        else:
-            for connection_id in newly_disabled:
-                alerts.maybe_alert_broken(db, user_id, connection_id)
+    return newly_disabled
 
 
 def note_auto_refresh_failed(user_id: int) -> None:
