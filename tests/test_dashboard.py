@@ -318,3 +318,22 @@ def test_demo_has_status_summary_and_time_tooltips(client: TestClient) -> None:
 
 def test_closed_accounts_get_a_neutral_marker(client: TestClient) -> None:
     assert 'class="dot off"' in client.get("/demo").text
+
+
+def test_assets_are_versioned_and_cached_immutably(client: TestClient) -> None:
+    import re
+
+    page = client.get("/").text
+    match = re.search(r'href="(/static/style\.css\?v=[0-9a-f]{10})"', page)
+    assert match, "stylesheet URL should carry a content hash"
+    css = client.get(match.group(1))
+    assert css.status_code == 200 and "immutable" in css.headers["cache-control"]
+
+
+def test_pages_are_never_cached(client: TestClient) -> None:
+    assert client.get("/").headers["cache-control"] == "no-store"
+    assert client.get("/demo").headers["cache-control"] == "no-store"
+
+
+def test_unversioned_static_requests_are_not_marked_immutable(client: TestClient) -> None:
+    assert "immutable" not in client.get("/static/style.css").headers.get("cache-control", "")

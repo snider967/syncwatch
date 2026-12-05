@@ -11,6 +11,7 @@ from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -149,10 +150,12 @@ class WebhookEvent(Base):
     """One received webhook, used for idempotency and the event timeline."""
 
     __tablename__ = "webhook_events"
+    # Timeline and outage queries filter by user and sort/limit by time.
+    __table_args__ = (Index("ix_webhook_events_user_time", "user_id", "event_timestamp"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     webhook_id: Mapped[str] = mapped_column(String(64), unique=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))  # see composite index
     event_type: Mapped[str] = mapped_column(String(64))
     connection_id: Mapped[str | None] = mapped_column(String(64), index=True)
     account_id: Mapped[str | None] = mapped_column(String(64))

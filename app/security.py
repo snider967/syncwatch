@@ -222,4 +222,11 @@ async def security_headers_middleware(
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
     if get_settings().is_https:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    path = request.url.path
+    if path.startswith("/static/") and request.query_params.get("v"):
+        # Versioned asset URLs change whenever the file does, so they can be cached "forever".
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif not path.startswith("/static/"):
+        # Pages can show account data and carry CSRF tokens: never store them in shared caches.
+        response.headers.setdefault("Cache-Control", "no-store")
     return response

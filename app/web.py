@@ -1,7 +1,9 @@
 """Shared helpers for routes: templates, the signed-in user, error pages."""
 
+import hashlib
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +19,20 @@ from app.security import load_session
 from app.services.health import relative_time
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
+STATIC_DIR = Path(__file__).parent / "static"
+
+
+@lru_cache
+def asset_version(name: str) -> str:
+    """Short content hash for cache-busting: style.css?v=<hash> can be cached for a year."""
+    return hashlib.sha256((STATIC_DIR / name).read_bytes()).hexdigest()[:10]
+
+
+def asset_url(name: str) -> str:
+    return f"/static/{name}?v={asset_version(name)}"
+
+
+templates.env.globals["asset_url"] = asset_url
 templates.env.globals["relative_time"] = lambda when: relative_time(when, utcnow())
 
 
