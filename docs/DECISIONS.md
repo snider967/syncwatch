@@ -37,6 +37,8 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-028 | Fail safe on outages and bad data (review loop 1) | Made |
 | D-029 | Signing keys refresh daily | Made |
 | D-030 | Short-lived anonymous sessions | Made |
+| D-031 | Caching: immutable versioned assets, no-store pages, no gzip | Made |
+| D-032 | Dashboard and landing-page polish | Made |
 
 ---
 
@@ -223,3 +225,14 @@ Visiting `/auth/login` creates a pre-login session (to bind the OAuth attempt to
 Those now expire after 1 hour instead of 12, and expired sessions are purged on every sign-in
 attempt rather than only on successful logins, so bots hitting the sign-in button can't grow the
 table indefinitely (also rate-limited to 20/min per IP).
+
+## D-031 — Caching: immutable versioned assets, no-store pages, no gzip
+- Static files are linked as `/static/<file>?v=<first 10 hex chars of SHA-256>` and served with `Cache-Control: public, max-age=31536000, immutable`. The hash changes whenever the file does, so long caching is safe and a deploy can't show stale CSS.
+- HTML responses send `Cache-Control: no-store`: they can show account information and always contain a CSRF token, so no browser or proxy should keep a copy.
+- **No response compression.** Compressing pages that contain a secret (the CSRF token) together with attacker-influenced content is the BREACH pattern. SyncWatch reflects almost nothing, but the pages are only a few KB, so the gain isn't worth the risk. Render's edge may still compress static files.
+
+## D-032 — Dashboard and landing-page polish
+- A summary strip of status badges opens the dashboard.
+- Relative times carry the exact UTC time in a tooltip (no JavaScript, so it can't be localized without one; UTC is stated explicitly).
+- Unmonitored (closed/archived) accounts are grey and excluded from the Stale count.
+- The landing page shows three steps and an example card, so a visitor sees the product before signing in.
