@@ -42,7 +42,7 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
       `"result": "unknown user"` means the webhook's `userId` isn't the ID token's `sub` (an assumption from the docs).
       Note both values (the `sub` is `users.snaptrade_sub` in the database) and stop there: the user lookup needs changing.
 - [ ] If it shows `-> 401` (bad signature): capture the body and Signature header from the tunnel's inspector and run
-      `uv run python -m scripts.check_webhook_signature body.json "<signature>"`. It tells you which variant SnapTrade uses.
+      `uv run python -m scripts.check_webhook_signature body.json "<signature>"`. It tries the consumer key and client secret, base64 and hex, and tells you which one SnapTrade uses.
 - [ ] Either way, once you know, remove the unused variant from `app/services/webhooks.py` and its test.
 - [ ] **Broken connection:** SnapTrade's `POST /authorizations/{id}/disable` works on test keys and sends `CONNECTION_BROKEN`. Trigger it on the Sandbox connection (from the API reference "Try it" panel), then check the card turns **Broken** and the timeline shows "Connection broke". Reconnect afterwards.
       If the "Try it" panel can't call it for this connection (it normally authenticates with a consumer key and `userSecret`, which OAuth users don't have), note that and move on: ask SnapTrade support how to break a Sandbox connection for an OAuth app.

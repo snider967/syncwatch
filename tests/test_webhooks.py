@@ -208,10 +208,31 @@ def test_signature_checker_script(tmp_path: Any, capsys: Any) -> None:
     f = tmp_path / "body.json"
     f.write_bytes(body)
     assert main(["x", str(f), sign(canonical_json(json.loads(body)))]) == 0
-    assert "canonical JSON (sort_keys, compact): MATCH" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert out.count(" MATCH") == 1
+    assert "The app's canonical check works" in out
     assert main(["x", str(f), sign(body)]) == 0
-    assert "raw body bytes:                      MATCH" in capsys.readouterr().out
+    assert "SnapTrade signs the raw body" in capsys.readouterr().out
     assert main(["x", str(f), "nope"]) == 1
+
+
+def test_signature_checker_finds_a_different_key_or_encoding(tmp_path: Any, capsys: Any) -> None:
+    # B3 is settled from a single captured delivery, so the script must spot any plausible scheme,
+    # not just the one the app expects (consumer key, base64).
+    from scripts.check_webhook_signature import main
+
+    f = tmp_path / "body.json"
+    f.write_bytes(json.dumps(payload()).encode())
+    hex_with_secret = hmac.new(b"test-secret", f.read_bytes(), hashlib.sha256).hexdigest()
+    assert main(["x", str(f), hex_with_secret]) == 0
+    out = capsys.readouterr().out
+    assert "signs differently" in out and "('raw body bytes', 'client secret', 'hex')" in out
+
+    # A truncated capture and a pasted non-ASCII character report "no match" instead of crashing.
+    f.write_bytes(b'{"webhookId": "w-1", "type"')
+    assert main(["x", str(f), "sig" + chr(0x2019)]) == 1
+    out = capsys.readouterr().out
+    assert "isn't valid JSON" in out and "Nothing matches" in out
 
 
 def test_overlong_or_odd_ids_do_not_crash_storage(client: TestClient) -> None:
