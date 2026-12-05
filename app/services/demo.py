@@ -40,7 +40,9 @@ def _conn(cid: str, name: str, now: datetime, **kw: object) -> ConnectionSnapsho
     return ConnectionSnapshot(**fields)
 
 
-def _acct(aid: str, cid: str, name: str, number: str, now: datetime, synced_hours: float | None, **kw: object):
+def _acct(
+    aid: str, cid: str, name: str, number: str, now: datetime, synced_hours: float | None, **kw: object
+) -> AccountSnapshot:
     fields: dict[str, object] = {
         "account_id": aid,
         "connection_id": cid,
