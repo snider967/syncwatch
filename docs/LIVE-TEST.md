@@ -51,6 +51,7 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
 
 ## 4. Deploy and repeat (see DEPLOY.md)
 - [ ] Deploy to Render + Neon; add the production callback and webhook URLs.
+- [ ] **Client IP for rate limits:** open `/auth/login` 21 times in a minute from your phone on mobile data (not Wi-Fi). The 21st should be refused, then a laptop on another network should still sign in. If the laptop is refused too, everyone shares one bucket: tell Claude (switch `client_ip` to `CF-Connecting-IP` or `True-Client-IP`).
 - [ ] If Render's log shows `prepared statement ... does not exist`, switch `DATABASE_URL` to Neon's **direct** (non-pooled) connection string.
 - [ ] Repeat sections 1 and 3 on the live URL from a private window.
 - [ ] Open `/demo` on the live URL; take a fresh screenshot for the README if anything changed.
