@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Know when your brokerage connections break{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Is your brokerage data actually up to date?</h1>
+  <p class="lead">
+    When a brokerage connection silently breaks, apps keep showing the last cached numbers.
+    SyncWatch checks each of your SnapTrade connections and tells you which are
+    <span class="badge healthy">Healthy</span>, <span class="badge stale">Stale</span> or
+    <span class="badge broken">Broken</span>, when they last synced, and what to do about it.
+  </p>
+  <a class="button primary" href="/auth/login">Sign in with SnapTrade</a>
+</section>
+
+<section class="card">
+  <h2>What SyncWatch asks for</h2>
+  <ul>
+    <li><strong>Read-only access</strong> to your connections and accounts, to check their sync status.</li>
+    <li><strong>Your email and SnapTrade user ID</strong>, to recognise you when you come back.</li>
+    <li><strong>Connection events</strong>, so it can record when something breaks or gets fixed.</li>
+  </ul>
+  <p class="muted">
+    It never asks for trading access and never sees your brokerage passwords. You can disconnect at any
+    time from Settings, which revokes access and deletes everything SyncWatch stored about you.
+  </p>
+</section>
+{% endblock %}
