@@ -495,3 +495,54 @@ def test_long_values_store_cleanly_on_any_database(
     )
     sign_in(client, snaptrade, signer)
     assert client.get("/dashboard").status_code == 200
+
+
+def test_non_https_endpoint_in_discovery_is_refused() -> None:
+    with respx.mock() as router:
+        router.get(OIDC).respond(json={**DISCOVERY_DOC, "token_endpoint": "http://api.snaptrade.com/oauth/token/"})
+        with pytest.raises(DiscoveryError):
+            DiscoveryClient().endpoints()
+
+
+@pytest.mark.parametrize("bad", [["not", "a", "dict"], {"keys": "nope"}, {"no_keys": []}])
+def test_malformed_jwks_is_refused(bad: Any) -> None:
+    with respx.mock() as router:
+        router.get(OIDC).respond(json=DISCOVERY_DOC)
+        router.get(JWKS_URL).respond(json=bad)
+        with pytest.raises(DiscoveryError):
+            DiscoveryClient().signing_key("key-1")
+
+
+def test_jwks_is_refreshed_daily_and_withdrawn_keys_stop_working(
+    signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.services.discovery as disco
+
+    with respx.mock() as router:
+        router.get(OIDC).respond(json=DISCOVERY_DOC)
+        jwks = router.get(JWKS_URL)
+        jwks.side_effect = [
+            httpx.Response(200, json={"keys": [signer.jwk()]}),
+            httpx.Response(200, json={"keys": []}),  # SnapTrade withdrew the key
+            httpx.Response(200, json={"keys": []}),  # the unknown-kid refetch sees the same
+        ]
+        client = DiscoveryClient()
+        assert client.signing_key("key-1")["kid"] == "key-1"
+        clock = disco.time.monotonic() + disco.JWKS_TTL_SECONDS + 1
+        monkeypatch.setattr(disco.time, "monotonic", lambda: clock)
+        with pytest.raises(DiscoveryError):
+            client.signing_key("key-1")
+
+
+def test_stale_jwks_is_kept_if_refresh_fails(signer: Signer, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.discovery as disco
+
+    with respx.mock() as router:
+        router.get(OIDC).respond(json=DISCOVERY_DOC)
+        jwks = router.get(JWKS_URL)
+        jwks.side_effect = [httpx.Response(200, json={"keys": [signer.jwk()]}), httpx.Response(503)]
+        client = DiscoveryClient()
+        client.signing_key("key-1")
+        clock = disco.time.monotonic() + disco.JWKS_TTL_SECONDS + 1
+        monkeypatch.setattr(disco.time, "monotonic", lambda: clock)
+        assert client.signing_key("key-1")["kid"] == "key-1"

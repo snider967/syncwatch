@@ -4,6 +4,7 @@ We read endpoint URLs from the discovery document instead of hard-coding them
 (SnapTrade's guide doesn't list the paths, and they could change).
 """
 
+import contextlib
 import threading
 import time
 from dataclasses import dataclass
@@ -17,6 +18,9 @@ DISCOVERY_TTL_SECONDS = 3600
 # Don't refetch JWKS more than once a minute, so a flood of tokens with made-up `kid`s
 # can't turn us into a request amplifier against SnapTrade.
 JWKS_MIN_REFETCH_SECONDS = 60
+# Refresh the key set daily, so a key SnapTrade withdraws (e.g. after a compromise) stops being
+# trusted. If the refresh fails, the cached keys keep sign-in working through the outage.
+JWKS_TTL_SECONDS = 24 * 3600
 
 
 class DiscoveryError(RuntimeError):
@@ -68,6 +72,15 @@ class DiscoveryClient:
                 raise DiscoveryError(f"Discovery document is missing {exc}.") from exc
             if "S256" not in meta.get("code_challenge_methods_supported", ["S256"]):
                 raise DiscoveryError("SnapTrade no longer advertises PKCE S256.")
+            urls = (
+                self._endpoints.authorization_endpoint,
+                self._endpoints.token_endpoint,
+                self._endpoints.revocation_endpoint,
+                self._endpoints.jwks_uri,
+            )
+            if not all(isinstance(u, str) and u.startswith("https://") for u in urls):
+                self._endpoints = None
+                raise DiscoveryError("Discovery document lists a non-HTTPS endpoint.")
             self._endpoints_at = time.monotonic()
             return self._endpoints
 
@@ -91,10 +104,15 @@ class DiscoveryClient:
     def _find_key(self, kid: str) -> dict[str, Any] | None:
         with self._lock:
             jwks = self._jwks
+            expired = jwks is not None and time.monotonic() - self._jwks_at > JWKS_TTL_SECONDS
         if jwks is None:
             self._fetch_jwks()
-            with self._lock:
-                jwks = self._jwks
+        elif expired:
+            # Keep the cached keys during an outage rather than break sign-in.
+            with contextlib.suppress(DiscoveryError):
+                self._fetch_jwks()
+        with self._lock:
+            jwks = self._jwks
         for key in (jwks or {}).get("keys", []):
             if key.get("kid") == kid:
                 return dict(key)
@@ -108,6 +126,10 @@ class DiscoveryClient:
             jwks = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise DiscoveryError("Could not load SnapTrade's signing keys.") from exc
+        keys = jwks.get("keys") if isinstance(jwks, dict) else None
+        if not isinstance(keys, list):
+            raise DiscoveryError("SnapTrade's key set is malformed.")
+        jwks = {"keys": [k for k in keys if isinstance(k, dict)]}
         with self._lock:
             self._jwks = jwks
             self._jwks_at = time.monotonic()
