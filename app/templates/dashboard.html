@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Connection health{% endblock %}
+{% block content %}
+<div class="heading-row">
+  <h1>Connection health</h1>
+  <form method="post" action="/dashboard/refresh">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button">Refresh status</button>
+  </form>
+</div>
+
+{% set notices = {"refreshed": "Status refreshed from SnapTrade.", "cooldown": "Status was refreshed less than a minute ago. Try again shortly.", "refresh_failed": "SnapTrade didn't respond. Showing the last known status."} %}
+{% if notice in notices %}<p class="notice" role="status">{{ notices[notice] }}</p>{% endif %}
+{% if load_error %}<p class="notice warn" role="alert">{{ load_error }}</p>{% endif %}
+
+{% if not connections %}
+<section class="card empty">
+  <h2>No connections yet</h2>
+  <p>You haven't connected a brokerage to SnapTrade, or none are shared with SyncWatch.</p>
+  <a class="button" href="{{ dashboard_url }}" rel="noopener noreferrer">Connect a brokerage in SnapTrade</a>
+</section>
+{% endif %}
+
+{% for h in connections %}
+<article class="card connection {{ h.status.value }}" aria-labelledby="conn-{{ loop.index }}">
+  <header class="conn-head">
+    {% if h.connection.brokerage_logo_url %}
+    <img class="logo" src="{{ h.connection.brokerage_logo_url }}" alt="" width="40" height="40">
+    {% endif %}
+    <div>
+      <h2 id="conn-{{ loop.index }}">{{ h.connection.brokerage_name }}</h2>
+      <p class="muted">Last successful sync: <strong>{{ relative_time(h.last_successful_sync) }}</strong>
+        {% if h.connection.disabled_date %} · Disabled {{ relative_time(h.connection.disabled_date) }}{% endif %}
+      </p>
+    </div>
+    <span class="badge {{ h.status.value }}">{{ h.status.value | capitalize }}</span>
+  </header>
+
+  <p>{{ h.summary }}</p>
+  {% if h.next_step %}
+  <p class="next-step"><strong>What to do:</strong> {{ h.next_step }}</p>
+  <a class="button" href="{{ dashboard_url }}" rel="noopener noreferrer">Open SnapTrade Dashboard</a>
+  {% endif %}
+  {% for note in h.notes %}<p class="notice warn">{{ note }}</p>{% endfor %}
+
+  {% if h.accounts %}
+  <table>
+    <caption class="visually-hidden">Accounts for {{ h.connection.brokerage_name }}</caption>
+    <thead><tr><th scope="col">Account</th><th scope="col">Holdings synced</th><th scope="col">Transactions through</th><th scope="col">State</th></tr></thead>
+    <tbody>
+    {% for a in h.accounts %}
+      <tr>
+        <td>{{ a.account.name or "Account" }} <span class="muted">{{ a.account.masked_number or "" }}</span>
+          <span class="muted small">{{ a.account.kind | replace("_", " ") }}</span></td>
+        <td data-label="Holdings synced">{{ relative_time(a.account.holdings_last_sync) }}</td>
+        <td data-label="Transactions through">{{ a.account.transactions_last_sync or "—" }}</td>
+        <td data-label="State"><span class="dot {{ 'ok' if a.fresh else 'bad' }}" aria-hidden="true"></span>{{ a.note }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</article>
+{% endfor %}
+
+<section class="card">
+  <h2>Event timeline</h2>
+  {% if events %}
+  <ol class="timeline">
+    {% for e in events %}
+    <li class="event {{ e.event_type | lower }}">
+      <time datetime="{{ e.event_timestamp.isoformat() }}">{{ relative_time(e.event_timestamp) }}</time>
+      <strong>{{ e.event_type | replace("_", " ") | title }}</strong>
+      {% if e.connection_id in names %}<span>{{ names[e.connection_id] }}</span>{% endif %}
+      {% if e.details_json %}<span class="muted">{{ e.details_json }}</span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">No events yet. SnapTrade notifies SyncWatch when a connection breaks, is fixed, or syncs.</p>
+  {% endif %}
+</section>
+
+<p class="muted small">Stale means an account hasn't synced in over {{ stale_after_hours }} hours. SnapTrade normally syncs holdings once a day.</p>
+{% endblock %}

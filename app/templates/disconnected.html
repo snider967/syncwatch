@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Disconnected{% endblock %}
+{% block content %}
+<section class="card">
+  <h1>Disconnected</h1>
+  {% if revoked %}
+  <p>SnapTrade confirmed that SyncWatch's access is revoked, and all of your data has been deleted from SyncWatch.</p>
+  {% else %}
+  <p>SyncWatch had no active access to revoke, and all of your data has been deleted from SyncWatch.</p>
+  {% endif %}
+  <a class="button" href="/">Back to start</a>
+</section>
+{% endblock %}

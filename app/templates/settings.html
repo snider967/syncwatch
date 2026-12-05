@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+{% if error %}<p class="notice warn" role="alert">{{ error }}</p>{% endif %}
+
+<section class="card">
+  <h2>Your account</h2>
+  <p>Signed in with SnapTrade{% if user.email %} as <strong>{{ user.email }}</strong>{% if not user.email_verified %} (unverified){% endif %}{% endif %}.</p>
+</section>
+
+<section class="card danger">
+  <h2>Disconnect SyncWatch</h2>
+  <p>This revokes SyncWatch's access at SnapTrade and permanently deletes everything SyncWatch stored
+     about you: tokens, connection snapshots and the event timeline. Your brokerage connections in
+     SnapTrade are not affected.</p>
+  <form method="post" action="/settings/disconnect">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="button danger">Disconnect and delete my data</button>
+  </form>
+</section>
+{% endblock %}

@@ -1,0 +1,49 @@
+"""FastAPI application factory."""
+
+import logging
+from pathlib import Path
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from app.db import SessionLocal
+from app.routes import auth, dashboard, webhooks
+from app.security import security_headers_middleware
+from app.web import Viewer, error_page
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+def create_app() -> FastAPI:
+    # No /docs or /openapi.json: this is a website, not a public API.
+    app = FastAPI(title="SyncWatch", docs_url=None, redoc_url=None, openapi_url=None)
+    app.middleware("http")(security_headers_middleware)
+    app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
+    app.include_router(auth.router)
+    app.include_router(dashboard.router)
+    app.include_router(webhooks.router)
+
+    @app.get("/healthz")
+    def healthz() -> JSONResponse:
+        """Liveness + DB check for Render's health check (and a keep-alive ping target)."""
+        try:
+            with SessionLocal() as db:
+                db.execute(text("SELECT 1"))
+        except Exception:
+            return JSONResponse({"status": "degraded", "db": "unreachable"}, status_code=503)
+        return JSONResponse({"status": "ok"})
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse | JSONResponse:
+        if request.url.path.startswith("/webhooks"):
+            return JSONResponse({"ok": False}, status_code=exc.status_code)
+        title = "Page not found" if exc.status_code == 404 else "Something went wrong"
+        return error_page(request, Viewer(None, None), title, "Head back to the start page.", exc.status_code)
+
+    return app
+
+
+app = create_app()
