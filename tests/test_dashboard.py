@@ -412,3 +412,31 @@ def test_link_preview_tags(client: TestClient) -> None:
     assert 'property="og:title"' in page
     assert 'content="http://testserver/static/og-image.jpg"' in page
     assert client.get("/static/og-image.jpg").status_code == 200
+
+
+def test_mid_sync_disconnect_is_noticed_even_when_user_already_loaded(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    from app.services import sync as sync_service
+    from app.services.retention import delete_user_data
+    from app.services.snaptrade_api import SnapTradeApi
+
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+
+    class DisconnectsInAnotherSession(SnapTradeApi):
+        def list_accounts(self, access_token: str):  # type: ignore[no-untyped-def]
+            result = super().list_accounts(access_token)
+            with SessionLocal() as other:
+                delete_user_data(other, other.get(User, uid))  # type: ignore[arg-type]
+                other.commit()
+            return result
+
+    with SessionLocal() as db:
+        held = db.get(User, uid)  # the request holds the user (viewer.user), so it stays in the identity map
+        sync_service.refresh_user_snapshots(db, uid, api=DisconnectsInAnotherSession())
+        assert held is not None
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0

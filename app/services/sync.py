@@ -35,7 +35,9 @@ def refresh_user_snapshots(
     accounts = call_with_token(db, user_id, api.list_accounts)
     now = utcnow()
 
-    user = db.get(User, user_id)
+    # An explicit SELECT, not db.get(): get() can answer from the session's identity map, which
+    # wouldn't notice a disconnect committed by another request in the meantime.
+    user = db.scalar(select(User).where(User.id == user_id))
     if user is None:
         # The user disconnected while we were talking to SnapTrade (e.g. a background re-sync
         # after a webhook). Don't recreate data for someone who asked us to delete it.
