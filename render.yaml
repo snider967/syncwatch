@@ -1,0 +1,34 @@
+# Render Blueprint: one free web service. The database is Neon (free Postgres), not Render's,
+# because Render's free Postgres is deleted 30 days after creation (see docs/DECISIONS.md D-006).
+services:
+  - type: web
+    name: syncwatch
+    runtime: python
+    plan: free
+    region: ohio            # close to Neon's AWS us-east-2 region (D-006)
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /healthz
+    buildCommand: pip install uv && uv sync --frozen --no-dev
+    # Free instances can't run a pre-deploy command, so migrations run at startup (idempotent).
+    startCommand: >-
+      .venv/bin/alembic upgrade head &&
+      .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips='*'
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: BASE_URL
+        sync: false          # e.g. https://syncwatch.onrender.com (no trailing slash)
+      - key: DATABASE_URL
+        sync: false          # Neon connection string, with ?sslmode=require
+      - key: SNAPTRADE_CLIENT_ID
+        sync: false
+      - key: SNAPTRADE_CLIENT_SECRET
+        sync: false
+      - key: SNAPTRADE_CONSUMER_KEY
+        sync: false
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false          # Fernet key; see .env.example for how to generate
+      - key: SESSION_SECRET
+        sync: false
