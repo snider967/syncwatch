@@ -34,6 +34,9 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-025 | Refuse to start with unsafe production config | Made |
 | D-026 | Dependabot updates applied as Vivian-authored commits | Made |
 | D-027 | Commit history without AI trailers | **VIVIAN**: one command to finish (force-push) |
+| D-028 | Fail safe on outages and bad data (review loop 1) | Made |
+| D-029 | Signing keys refresh daily | Made |
+| D-030 | Short-lived anonymous sessions | Made |
 
 ---
 
@@ -196,3 +199,27 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 - Vivian asked (second night) that the GitHub history not show AI involvement. New commits no longer carry a `Co-Authored-By` trailer, and the local tooling folder is no longer tracked.
 - Rewriting the *existing* commits needs a force-push, which the session's safety controls blocked, correctly treating it as a history-destroying action. A local backup of the original history is on `backup/pre-rewrite-2026-12-05`. The vault's [[vault/MORNING|MORNING]] note has the exact steps to rewrite the current `main` and force-push; it's Vivian's call.
 - **Note:** SnapTrade's application explicitly allows AI tools, and the deep dive asks how you built it. DEEP-DIVE-PREP keeps an honest answer to "How did you use AI?". Not mentioning it in commit metadata is fine; denying it in an interview wouldn't be.
+
+## D-028 — Fail safe on outages and bad data (review loop 1)
+A line-by-line review found several ways a SnapTrade outage, a configuration change or unexpected
+data could produce an HTTP 500. The rule applied everywhere: **external failures become a clear
+message or a quiet skip, never a crash**, and nothing unexpected reaches a database column.
+- A discovery outage during code exchange, refresh or revoke → "try again" (not 500).
+- A changed `TOKEN_ENCRYPTION_KEY` → tokens dropped, "Please sign in again" (not 500).
+- Unexpected API shapes or over-long strings → parsed defensively and clipped to column sizes.
+- Over-long or odd IDs in webhooks and ID tokens → rejected or stored as null.
+- `hmac.compare_digest` raises on non-ASCII `str`, so all constant-time comparisons go through `constant_time_equals` (UTF-8 bytes).
+- A background re-sync never recreates data for a user who disconnected mid-sync.
+Full list with commits: [[vault/REVIEW-LOG]].
+
+## D-029 — Signing keys refresh daily
+The JWKS was cached until an unknown `kid` appeared, so a key SnapTrade *withdrew* (e.g. after a
+compromise) stayed trusted forever. It now refreshes every 24 hours. If the refresh fails, the
+cached keys stay in use, choosing availability during a SnapTrade outage over refusing all sign-ins;
+24 hours bounds how long a withdrawn key could be accepted.
+
+## D-030 — Short-lived anonymous sessions
+Visiting `/auth/login` creates a pre-login session (to bind the OAuth attempt to the browser).
+Those now expire after 1 hour instead of 12, and expired sessions are purged on every sign-in
+attempt rather than only on successful logins, so bots hitting the sign-in button can't grow the
+table indefinitely (also rate-limited to 20/min per IP).
