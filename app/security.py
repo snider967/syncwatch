@@ -196,7 +196,7 @@ CSP = (
     "script-src 'self'; "
     "object-src 'none'; "
     "base-uri 'none'; "
-    "form-action 'self' https://dashboard.snaptrade.com; "
+    "form-action 'self'; "
     "frame-ancestors 'none'"
 )
 

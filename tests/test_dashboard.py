@@ -240,3 +240,14 @@ def test_demo_does_not_touch_the_database_or_snaptrade(client: TestClient) -> No
 
 def test_landing_page_links_to_demo(client: TestClient) -> None:
     assert 'href="/demo"' in client.get("/").text
+
+
+def test_missing_webhook_scope_is_explained(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    assert "notifications are off" not in client.get("/dashboard").text
+    with SessionLocal() as db:
+        row = db.scalars(select(OAuthToken)).one()
+        row.scope = "openid email read"
+        db.commit()
+    assert "notifications are off" in client.get("/dashboard").text

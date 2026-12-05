@@ -83,7 +83,13 @@ def dashboard(request: Request, db: Session = Depends(get_db)) -> Response:
         notice=request.query_params.get("notice"),
         stale_after_hours=get_settings().stale_after_hours,
         last_synced_at=viewer.user.last_synced_at,
+        webhooks_enabled=_has_webhook_scope(db, viewer.user.id),
     )
+
+
+def _has_webhook_scope(db: Session, user_id: int) -> bool:
+    row = db.get(OAuthToken, user_id)
+    return row is not None and "webhook" in row.scope.split()
 
 
 @router.get("/demo")

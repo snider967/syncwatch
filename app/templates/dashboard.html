@@ -74,6 +74,10 @@
 
 <section class="card">
   <h2>Event timeline</h2>
+  {% if not demo and webhooks_enabled is defined and not webhooks_enabled %}
+  <p class="notice warn">Event notifications are off because SnapTrade didn't grant the <code>webhook</code> permission.
+    <a href="/auth/login">Sign in again</a> and approve it to record breaks and fixes as they happen.</p>
+  {% endif %}
   {% if events %}
   <ol class="timeline">
     {% for e in events %}

@@ -238,3 +238,17 @@ def test_logout_requires_csrf_and_clears_session(
 def test_login_is_rate_limited(client: TestClient, snaptrade: respx.MockRouter) -> None:
     codes = [client.get("/auth/login").status_code for _ in range(25)]
     assert 429 in codes
+
+
+def test_multiple_audiences_require_matching_azp(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    assert _callback_with_claims(client, snaptrade, signer, aud=["test-client", "other"], azp="other") == 400
+
+
+def test_multiple_audiences_with_our_azp_are_accepted(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    snaptrade.get("https://api.snaptrade.com/authorizations").respond(json=[])
+    snaptrade.get("https://api.snaptrade.com/accounts/all").respond(json={"results": []})
+    assert _callback_with_claims(client, snaptrade, signer, aud=["test-client", "other"], azp="test-client") == 303

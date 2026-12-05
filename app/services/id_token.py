@@ -69,6 +69,11 @@ def verify_id_token(id_token: Any, expected_nonce: str, disco: DiscoveryClient |
     if not isinstance(iat, int | float) or time.time() - iat > MAX_TOKEN_AGE_SECONDS + LEEWAY_SECONDS:
         raise IdTokenError("ID token is too old.")
 
+    # OIDC Core 3.1.3.7: with several audiences, `azp` must name us.
+    aud = claims.get("aud")
+    if isinstance(aud, list) and len(aud) > 1 and claims.get("azp") != settings.snaptrade_client_id:
+        raise IdTokenError("ID token has multiple audiences but azp is not this app.")
+
     nonce = claims.get("nonce")
     if not isinstance(nonce, str) or not hmac.compare_digest(nonce, expected_nonce):
         raise IdTokenError("ID token nonce does not match this sign-in attempt.")
