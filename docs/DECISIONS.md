@@ -39,6 +39,8 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-030 | Short-lived anonymous sessions | Made |
 | D-031 | Caching: immutable versioned assets, no-store pages, no gzip | Made |
 | D-032 | Dashboard and landing-page polish | Made |
+| D-033 | Disconnect needs explicit confirmation | Made |
+| D-034 | Operational edges: HEAD support, friendly 500s, random test order | Made |
 
 ---
 
@@ -237,3 +239,15 @@ table indefinitely (also rate-limited to 20/min per IP).
 - Relative times carry the exact UTC time in a tooltip (no JavaScript, so it can't be localized without one; UTC is stated explicitly).
 - Unmonitored (closed/archived) accounts are grey and excluded from the Stale count.
 - The landing page shows three steps and an example card, so a visitor sees the product before signing in.
+
+## D-033 — Disconnect needs explicit confirmation
+Disconnect revokes access and permanently deletes the user's data, and used to be one click. It now
+needs an "I understand this can't be undone" checkbox: `required` in the HTML (so the browser blocks
+the submit) and checked on the server (so scripts and old pages can't skip it). Without it, nothing is
+revoked or deleted and the page says so. A JavaScript `confirm()` dialog was rejected: the app has no
+JavaScript (D-015), and a checkbox is more accessible.
+
+## D-034 — Operational edges
+- **HEAD requests:** `/` and `/healthz` accept HEAD. Uptime monitors (including UptimeRobot's free plan, the D-020 recommendation) probe with HEAD, and FastAPI's default 405 would read as downtime.
+- **Friendly 500s:** unexpected exceptions render the normal error page; the traceback goes to the logs only. `/webhooks/*` returns a JSON 500 so SnapTrade retries.
+- **Random test order:** `pytest-randomly` shuffles the suite on every run (the seed is printed), so tests can't quietly depend on each other. Third-party deprecation warnings are filtered by exact message; `SyntaxWarning` is an error.
