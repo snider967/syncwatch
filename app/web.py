@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import User, WebSession, utcnow
 from app.security import load_session
-from app.services.health import relative_time
+from app.services.health import ConnectionHealth, relative_time
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 STATIC_DIR = Path(__file__).parent / "static"
@@ -46,6 +46,32 @@ def time_tag(when: datetime | None) -> Markup:
 
 
 templates.env.globals["time_tag"] = time_tag
+
+
+def _iso(when: datetime | None) -> str:
+    return when.strftime("%Y-%m-%d %H:%M UTC") if when else "never"
+
+
+def support_text(h: ConnectionHealth) -> str:
+    """A plain-text summary a user can paste into a support ticket. Masked numbers only."""
+    c = h.connection
+    lines = [
+        f"Brokerage: {c.brokerage_name}",
+        f"Connection ID: {c.connection_id}",
+        f"Status: {h.status.value}" + (f" (disabled {_iso(c.disabled_date)})" if c.disabled_date else ""),
+        f"Oldest open-account sync: {_iso(h.last_successful_sync)}",
+        f"Checked with SnapTrade: {_iso(c.last_checked_at)}",
+    ]
+    for a in h.accounts:
+        acct = a.account
+        lines.append(
+            f"- {acct.name or 'Account'} {acct.masked_number or ''}: holdings {_iso(acct.holdings_last_sync)}, "
+            f"transactions through {acct.transactions_last_sync or 'n/a'} ({a.note})"
+        )
+    return "\n".join(lines)
+
+
+templates.env.globals["support_text"] = support_text
 
 
 @dataclass
