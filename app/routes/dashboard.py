@@ -3,7 +3,7 @@
 import logging
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,6 +16,7 @@ from app.models import (
 )
 from app.security import clear_session_cookie, csrf_ok
 from app.services import sync as sync_service
+from app.services.alerts import send_broken_alerts
 from app.services.demo import build_demo
 from app.services.oauth import OAuthError, oauth_client
 from app.services.retention import delete_user_data
@@ -52,15 +53,19 @@ def index(request: Request, db: Session = Depends(get_db)) -> Response:
     return render(request, "index.html", viewer)
 
 
+def _after_response(background: BackgroundTasks) -> sync_service.AlertScheduler:
+    return lambda user_id, ids: background.add_task(send_broken_alerts, user_id, ids)
+
+
 @router.get("/dashboard")
-def dashboard(request: Request, db: Session = Depends(get_db)) -> Response:
+def dashboard(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)) -> Response:
     viewer = get_viewer(request, db)
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
     load_error = None
     if sync_service.needs_auto_refresh(viewer.user, get_settings().auto_refresh_minutes):
         try:
-            sync_service.refresh_user_snapshots(db, viewer.user.id)
+            sync_service.refresh_user_snapshots(db, viewer.user.id, schedule_alerts=_after_response(background))
         except ReauthRequired:
             return _signed_out(request, db, viewer)
         except (SnapTradeApiError, ApiUnauthorized, OAuthError):
@@ -120,7 +125,9 @@ def demo(request: Request, db: Session = Depends(get_db)) -> Response:
 
 
 @router.post("/dashboard/refresh")
-def refresh(request: Request, csrf_token: str = Form(""), db: Session = Depends(get_db)) -> Response:
+def refresh(
+    request: Request, background: BackgroundTasks, csrf_token: str = Form(""), db: Session = Depends(get_db)
+) -> Response:
     viewer = get_viewer(request, db)
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
@@ -136,7 +143,7 @@ def refresh(request: Request, csrf_token: str = Form(""), db: Session = Depends(
     # This re-reads data from SnapTrade's API. It deliberately does NOT call SnapTrade's
     # "refresh connection" endpoint, which is billed per call (DECISIONS D-009).
     try:
-        sync_service.refresh_user_snapshots(db, user.id)
+        sync_service.refresh_user_snapshots(db, user.id, schedule_alerts=_after_response(background))
     except ReauthRequired:
         return _signed_out(request, db, viewer)
     except (SnapTradeApiError, ApiUnauthorized, OAuthError):

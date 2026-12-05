@@ -203,3 +203,25 @@ def test_brokerage_name_with_newlines_cannot_inject_headers() -> None:
     settings = Settings(alert_from_email="a@b.c", smtp_host="h")
     msg = alerts.build_message("v@example.com", "Evil\r\nBcc: attacker@example.com", settings)
     assert msg["Bcc"] is None and "\n" not in msg["Subject"]
+
+
+def test_request_path_syncs_schedule_alerts_instead_of_sending_inline(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer, outbox: Outbox
+) -> None:
+    from app.services import sync as sync_service
+
+    snaptrade.get(f"{API}/authorizations").respond(json=[sample_connection()])
+    snaptrade.get(f"{API}/accounts/all").respond(json={"results": []})
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        db.scalars(select(User)).one().alerts_opt_in = True
+        db.commit()
+        uid = db.scalars(select(User.id)).one()
+    snaptrade.get(f"{API}/authorizations").respond(json=[sample_connection(disabled=True)])
+    scheduled: list[tuple[int, list[str]]] = []
+    with SessionLocal() as db:
+        sync_service.refresh_user_snapshots(db, uid, schedule_alerts=lambda u, ids: scheduled.append((u, ids)))
+    assert scheduled == [(uid, ["conn-1"])]
+    assert outbox == []  # nothing sent during the sync itself
+    alerts.send_broken_alerts(uid, ["conn-1"])
+    assert len(outbox) == 1

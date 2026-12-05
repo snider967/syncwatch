@@ -1,6 +1,7 @@
 """Pull the user's connections + accounts from SnapTrade and store them as snapshots,
 and assemble the dashboard view from snapshots + webhook events."""
 
+from collections.abc import Callable
 from datetime import timedelta
 
 from sqlalchemy import delete, select
@@ -17,8 +18,18 @@ from app.services.tokens import call_with_token
 CONNECTION_STATE_EVENTS = ("CONNECTION_BROKEN", "CONNECTION_FIXED")
 
 
-def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None = None) -> None:
-    """Re-read connections and accounts from SnapTrade and replace this user's snapshots."""
+AlertScheduler = Callable[[int, list[str]], None]
+
+
+def refresh_user_snapshots(
+    db: Session, user_id: int, api: SnapTradeApi | None = None, schedule_alerts: AlertScheduler | None = None
+) -> None:
+    """Re-read connections and accounts from SnapTrade and replace this user's snapshots.
+
+    `schedule_alerts(user_id, connection_ids)` receives connections that just broke. Request handlers
+    pass one that runs after the response, so a slow SMTP server never delays a page. Without it
+    (background callers, tests), alerts are sent inline.
+    """
     api = api or snaptrade_api
     connections = call_with_token(db, user_id, api.list_connections)
     accounts = call_with_token(db, user_id, api.list_accounts)
@@ -81,8 +92,12 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
     db.execute(delete(WebhookEvent).where(WebhookEvent.user_id == user_id, WebhookEvent.event_timestamp < cutoff))
     db.commit()
 
-    for connection_id in newly_disabled:
-        alerts.maybe_alert_broken(db, user_id, connection_id)
+    if newly_disabled:
+        if schedule_alerts is not None:
+            schedule_alerts(user_id, newly_disabled)
+        else:
+            for connection_id in newly_disabled:
+                alerts.maybe_alert_broken(db, user_id, connection_id)
 
 
 def needs_auto_refresh(user: User, max_age_minutes: int) -> bool:

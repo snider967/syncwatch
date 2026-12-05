@@ -95,3 +95,12 @@ def maybe_alert_broken(db: Session, user_id: int, connection_id: str, send: Send
     db.commit()
     log.info("alert email sent for a broken connection")
     return True
+
+
+def send_broken_alerts(user_id: int, connection_ids: list[str]) -> None:
+    """Background-task entry point: own DB session, never raises."""
+    from app.db import SessionLocal  # local import keeps this module free of engine side effects
+
+    with SessionLocal() as db:
+        for connection_id in connection_ids:
+            maybe_alert_broken(db, user_id, connection_id)
