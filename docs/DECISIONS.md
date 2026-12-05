@@ -155,6 +155,7 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 - Logs record event types and webhook IDs only: no tokens, codes, emails or account numbers.
 - `/docs` and `/openapi.json` are disabled; this is a website, not a public API.
 - **Request logs never include query strings**, because the OAuth callback carries `code` and `state` there. uvicorn's own access log prints full URLs, so it's turned off (`--no-access-log`), and the app logs one line per request: request ID, method, path, status, duration. httpx's per-request URL logging is quieted. Each response carries `X-Request-ID` (reusing Render's when it looks sane), so a user's report can be matched to a log line.
+- **Framework telemetry is off.** This FastAPI version ships OpenTelemetry hooks whose request spans record `url.query`. They're no-ops without an exporter, but setting `FASTAPI_OTEL_AUTO_CONFIGURE=true` would start exporting OAuth codes. `FastAPI(telemetry={...})` disables tracing, metrics, logs and auto-configuration explicitly (tested).
 
 ## D-019 — Disconnect semantics
 - Disconnect takes the same per-user lock as refresh, so a refresh can't rotate in a new token pair halfway through.

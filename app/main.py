@@ -24,7 +24,21 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 def create_app() -> FastAPI:
     # No /docs or /openapi.json: this is a website, not a public API.
     validate_settings(get_settings())
-    app = FastAPI(title="SyncWatch", docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        title="SyncWatch",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        # FastAPI's built-in OpenTelemetry spans record `url.query`, which on /auth/callback holds the
+        # OAuth code and state. Off explicitly, so setting FASTAPI_OTEL_AUTO_CONFIGURE can't start exporting it.
+        telemetry={
+            "tracing": False,
+            "metrics": False,
+            "logs": False,
+            "operation_spans": False,
+            "auto_configure": False,
+        },
+    )
     app.middleware("http")(security_headers_middleware)
     app.middleware("http")(request_logging_middleware)  # added last = runs first, so it times everything
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")

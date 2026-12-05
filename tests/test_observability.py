@@ -73,3 +73,10 @@ def test_missing_snaptrade_credentials_only_warn_in_production(caplog: pytest.Lo
 
 def test_local_http_config_never_refuses_to_start() -> None:
     validate_settings(Settings(**{**GOOD, "base_url": "http://localhost:8000", "session_secret": ""}))
+
+
+def test_framework_telemetry_is_disabled() -> None:
+    from app.main import app
+
+    cfg = app._telemetry  # type: ignore[attr-defined]
+    assert cfg.get("tracing") is False and cfg.get("auto_configure") is False
