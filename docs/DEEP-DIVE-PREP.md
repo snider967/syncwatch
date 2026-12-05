@@ -92,18 +92,41 @@ the OAuth app to the token endpoint; it's a different credential with a differen
 
 **How do you handle duplicates and replays?**
 Draft: `webhookId` has a unique constraint, so a duplicate is acknowledged and ignored. Events
-older than 300 seconds are rejected as possible replays, and I also check `oauthClientId` matches
-my app.
+older than 4 hours are rejected, and I check `oauthClientId` matches my app. I started with
+SnapTrade's sample value of 5 minutes, then realised their retries come 30+ minutes later with
+the original timestamp, so every retry would be thrown away. Widening it is safe because of the
+dedupe, and because a webhook only overrides the dashboard if it's newer than my last check.
 
 **What happens if a webhook arrives while Render is asleep?**
-Draft: The request waits while the service wakes (about a minute), which is inside the 300-second
-window, so it's usually processed. SnapTrade's retries start 30 minutes later with the original
-timestamp, so they'd be rejected. That's a deliberate tradeoff (D-011). The dashboard also re-reads
-the API, so a missed webhook only loses a timeline entry, not the current status.
+Draft: The request waits while the service wakes (about a minute) and is processed. If it fails
+anyway, SnapTrade retries starting 30 minutes later, inside my 4-hour window (D-011). And the
+dashboard re-reads the API whenever its data is more than 15 minutes old, so a lost webhook only
+costs a timeline entry, never the current status.
 
 **Why respond 200 to unknown users?**
 Draft: Retrying can never make an unknown user known. A non-2xx would just trigger pointless
 retries from SnapTrade.
+
+## Quality and reviewing my own work
+
+**How do you know your tests are any good?**
+Draft: Coverage alone doesn't prove much, so I mutation-tested the security checks: I broke each
+of 23 critical lines on purpose (state binding, `aud`, `iss`, nonce, webhook signature, replay
+window, CSRF, masking…) and confirmed the suite fails every time. One survived at first, the RS256
+header check, because `jwt.decode` enforces the algorithm too. I kept it (it rejects junk before
+any key lookup) and added a test for that. The suite also runs in random order and on both SQLite
+and Postgres in CI.
+
+**Tell me about a bug you found in your own code.**
+Draft (pick one you can explain well):
+- `hmac.compare_digest` raises `TypeError` on non-ASCII strings, so a crafted CSRF token or
+  webhook signature header turned into a 500. I now compare UTF-8 bytes in one helper.
+- My JWKS cache never expired, so a key SnapTrade *withdrew* would have stayed trusted. It now
+  refreshes daily, keeping cached keys only during an outage.
+- uvicorn's default access log prints full URLs, which would have put OAuth codes in Render's logs.
+  FastAPI's built-in telemetry records `url.query` too. Both are off; my own request log records paths only.
+- A Stale connection's header said "last synced 5 hours ago" because I showed the newest account.
+  For a health monitor the honest number is the oldest.
 
 ## Architecture and scaling
 

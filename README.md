@@ -31,7 +31,7 @@ affected knows what's wrong and how to fix it.
 - **Outage history:** "2 outages in the last 30 days, broken for about 27 hours in total", worked out from stored events.
 - **Optional email alerts** when a connection breaks: opt-in, verified addresses only, at most one per connection every 6 hours.
 - **Demo page** (`/demo`) and a **privacy page** (`/privacy`) that lists exactly what's stored and what never is.
-- **Disconnect** revokes SyncWatch's access at SnapTrade and deletes everything stored about you. If revocation fails, it says so and deletes nothing.
+- **Disconnect** (after an "I understand" confirmation) revokes SyncWatch's access at SnapTrade and deletes everything stored about you. If revocation fails, it says so and deletes nothing.
 
 ### Health rules
 
@@ -79,7 +79,7 @@ flowchart LR
 - **Web:** server-side sessions (only a hash of the ID is stored), rotated at login, `HttpOnly`/`Secure`/`SameSite=Lax`; CSRF tokens on every POST; strict CSP, `frame-ancestors 'none'`, HSTS, `nosniff`, no referrer; rate limits on sign-in, refresh and webhooks.
 - **Hygiene:** request logs carry an ID but never query strings (the OAuth callback has `code` and `state` there), so uvicorn's access log is off; no tokens or account numbers in logs; the app refuses to start in production with missing or weak secrets; `pip-audit` and Dependabot in CI.
 
-All of these are covered by tests: [tests/](tests/) has 182 tests with 95% line and branch coverage. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
+All of these are covered by tests: [tests/](tests/) has 225 tests with 96% line and branch coverage, run in random order; the security checks are also mutation-tested. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
 
 ## Known limitations
 

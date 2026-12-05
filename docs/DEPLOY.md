@@ -12,7 +12,7 @@ About 30 minutes. Steps marked **(Vivian)** need your accounts; nothing here cos
 uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"   # TOKEN_ENCRYPTION_KEY
 uv run python -c "import secrets; print(secrets.token_urlsafe(48))"                                # SESSION_SECRET
 ```
-Keep both in your password manager. **If TOKEN_ENCRYPTION_KEY is lost, stored tokens can't be decrypted** and every user has to sign in again (no data is exposed).
+Keep both in your password manager. **If TOKEN_ENCRYPTION_KEY is lost or changed, stored tokens can't be decrypted**: each user is simply asked to sign in again (no crash, no data exposed). `SESSION_SECRET` must be at least 32 characters, or the app refuses to start.
 
 ## 3. Render web service (Vivian)
 1. Sign up at https://render.com with GitHub and give Render access to the private `snider967/syncwatch` repo.
@@ -34,7 +34,7 @@ In the SnapTrade Dashboard:
 1. Open the URL in a private window → **Sign in with SnapTrade** → approve → you land on the dashboard.
 2. Your Sandbox connection appears with a status.
 3. In the SnapTrade Dashboard, refresh or reconnect the Sandbox connection. A webhook should appear in the timeline within a minute.
-4. Settings → Disconnect. You should see "SnapTrade confirmed…", and signing in again starts fresh.
+4. Settings → tick "I understand" → Disconnect. You should see "SnapTrade confirmed…", and signing in again starts fresh.
 
 ## 6. Cold starts
-See DECISIONS D-020. If you choose the keep-alive option, point a free uptime monitor (cron-job.org or UptimeRobot) at `https://<your-url>/healthz` every 10 minutes.
+See DECISIONS D-020. Point a free uptime monitor (cron-job.org or UptimeRobot) at `https://<your-url>/healthz` every 10 minutes. Both GET and HEAD work. `/healthz` isn't written to the request log, so pings don't drown it.
