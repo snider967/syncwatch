@@ -25,3 +25,6 @@ Thumbs.db
 
 # Local editor/agent tooling
 .claude/
+
+# Private working notes (Obsidian vault): kept locally, never committed
+vault/

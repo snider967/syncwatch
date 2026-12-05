@@ -3,7 +3,7 @@
 Every meaningful choice in SyncWatch, with the reasoning, the alternatives and the tradeoff.
 Most were made during the unattended overnight builds on 2026-12-05. Vivian asked for every call
 to be made and recorded, with only mission-critical or destructive ones left for her.
-Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/QUESTIONS.md)).
+Entries marked **VIVIAN** still need her (also in the private notes, `vault/QUESTIONS.md`).
 
 | # | Decision | Status |
 |---|---|---|
@@ -120,7 +120,7 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 - **Idempotency:** `webhook_id` has a unique constraint. Duplicates return 200 `"duplicate"`.
 - **Unknown users and untracked event types** return 200 and store nothing. A non-2xx response would make SnapTrade retry something that can never succeed.
 - **Privacy:** raw `details` are never stored. Only the names of the holdings parts that failed are kept (for example `{"failed": ["positions"]}`); a test proves an account number inside an error message isn't stored.
-- **Replay window: 4 hours** (`WEBHOOK_MAX_AGE_SECONDS`). Started at SnapTrade's sample value of 300 seconds; changed in the second session. SnapTrade retries a failed delivery starting 30 minutes later, then exponentially, 3 times. If retries keep the original `eventTimestamp` (unconfirmed), a 300-second window rejects every one of them. Widening is safe here because (1) `webhookId` is unique, so a delivery we stored can't be replayed, and (2) the health rules only let a webhook override the snapshot if it's *newer* than our last check, so a late or replayed old event can't flip a status (tested). Another public SnapTrade integration reached the same conclusion and chose 24 hours ([webhook-signatures](../vault/research/webhook-signatures.md)). Events more than 60 seconds in the future are still rejected.
+- **Replay window: 4 hours** (`WEBHOOK_MAX_AGE_SECONDS`). Started at SnapTrade's sample value of 300 seconds; changed in the second session. SnapTrade retries a failed delivery starting 30 minutes later, then exponentially, 3 times. If retries keep the original `eventTimestamp` (unconfirmed), a 300-second window rejects every one of them. Widening is safe here because (1) `webhookId` is unique, so a delivery we stored can't be replayed, and (2) the health rules only let a webhook override the snapshot if it's *newer* than our last check, so a late or replayed old event can't flip a status (tested). Another public SnapTrade integration reached the same conclusion and chose 24 hours. Events more than 60 seconds in the future are still rejected.
 - **Research:** a production open-source integration (Cobalt) verifies with the same sorted-key canonical JSON, which supports the main path. `scripts/check_webhook_signature.py` settles it from one captured real delivery (see docs/LIVE-TEST.md).
 - **Fast acknowledgement:** the event is stored, the response is sent, and the API re-read runs as a background task, throttled to twice a minute per user.
 
@@ -205,7 +205,7 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 
 ## D-027 — Commit history without AI trailers — VIVIAN
 - Vivian asked (second night) that the GitHub history not show AI involvement. New commits no longer carry a `Co-Authored-By` trailer, and the local tooling folder is no longer tracked.
-- Rewriting the *existing* commits needs a force-push, which the session's safety controls blocked, correctly treating it as a history-destroying action. A local backup of the original history is on `backup/pre-rewrite-2026-12-05`. The vault's [MORNING](../vault/MORNING.md) note has the exact steps to rewrite the current `main` and force-push; it's Vivian's call.
+- Rewriting the *existing* commits needs a force-push, which the session's safety controls blocked, correctly treating it as a history-destroying action. A local backup of the original history is on `backup/pre-rewrite-2026-12-05`. The private `vault/MORNING.md` note has the exact steps to rewrite the current `main` and force-push; it's Vivian's call.
 - **Note:** SnapTrade's application explicitly allows AI tools, and the deep dive asks how you built it. DEEP-DIVE-PREP keeps an honest answer to "How did you use AI?". Not mentioning it in commit metadata is fine; denying it in an interview wouldn't be.
 
 ## D-028 — Fail safe on outages and bad data (review loop 1)
@@ -218,7 +218,7 @@ message or a quiet skip, never a crash**, and nothing unexpected reaches a datab
 - Over-long or odd IDs in webhooks and ID tokens → rejected or stored as null.
 - `hmac.compare_digest` raises on non-ASCII `str`, so all constant-time comparisons go through `constant_time_equals` (UTF-8 bytes).
 - A background re-sync never recreates data for a user who disconnected mid-sync.
-Full list with commits: [REVIEW-LOG](../vault/REVIEW-LOG.md).
+Full list with commits: the review log in the private notes (`vault/REVIEW-LOG.md`).
 
 ## D-029 — Signing keys refresh daily
 The JWKS was cached until an unknown `kid` appeared, so a key SnapTrade *withdrew* (e.g. after a
