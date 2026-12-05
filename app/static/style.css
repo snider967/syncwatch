@@ -1,14 +1,14 @@
 /* SyncWatch: deliberately plain, readable styles. No external fonts or CDNs (strict CSP). */
 :root {
   --bg: #f7f8fa; --fg: #1b1f24; --muted: #5a6370; --card: #ffffff; --border: #d9dee5;
-  --accent: #1f5fbf; --healthy: #1a7f37; --stale: #9a6700; --broken: #c62828;
+  --accent: #1f5fbf; --healthy: #17702f; --stale: #865a00; --broken: #c62828; --on-accent: #ffffff;
   --healthy-bg: #e6f4ea; --stale-bg: #fff4d6; --broken-bg: #fdecea;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.5;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #111418; --fg: #e8ebef; --muted: #a2abb7; --card: #1a1f25; --border: #2e353e;
-    --accent: #7aa7f0; --healthy: #5ccf7a; --stale: #e6b450; --broken: #ff8a80;
+    --accent: #7aa7f0; --healthy: #5ccf7a; --stale: #e6b450; --broken: #ff8a80; --on-accent: #111418;
     --healthy-bg: #16321f; --stale-bg: #3a2e10; --broken-bg: #3d1a1a;
   }
 }
@@ -58,8 +58,8 @@ h2 { font-size: 1.15rem; margin: 0 0 .25rem; }
 .button { display: inline-block; padding: .5rem 1rem; border-radius: 8px; border: 1px solid var(--border);
   background: var(--card); color: var(--fg); text-decoration: none; font: inherit; cursor: pointer; }
 .button:hover { border-color: var(--accent); }
-.button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
-.button.danger { background: var(--broken); color: #fff; border-color: var(--broken); }
+.button.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.button.danger { background: var(--broken); color: var(--on-accent); border-color: var(--broken); }
 
 .notice { background: var(--healthy-bg); padding: .6rem .8rem; border-radius: 8px; }
 .notice.warn { background: var(--stale-bg); }
