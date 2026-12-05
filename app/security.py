@@ -1,0 +1,222 @@
+"""Security helpers: token encryption, browser sessions, CSRF, rate limiting, headers."""
+
+import hashlib
+import hmac
+import secrets
+import threading
+import time
+from collections import deque
+from collections.abc import Awaitable, Callable
+from datetime import timedelta
+
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import Request, Response
+from itsdangerous import BadSignature, URLSafeSerializer
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.config import Settings, get_settings
+from app.models import WebSession, utcnow
+
+# ---------------------------------------------------------------------------
+# Token encryption (refresh + access tokens at rest)
+# ---------------------------------------------------------------------------
+
+
+class TokenCipher:
+    """Fernet = AES-128-CBC + HMAC-SHA256 with a timestamp. The key lives only in an env var."""
+
+    def __init__(self, key: str):
+        if not key:
+            raise RuntimeError("TOKEN_ENCRYPTION_KEY is not set.")
+        self._fernet = Fernet(key.encode())
+
+    def encrypt(self, plaintext: str) -> str:
+        return self._fernet.encrypt(plaintext.encode()).decode()
+
+    def decrypt(self, ciphertext: str) -> str:
+        try:
+            return self._fernet.decrypt(ciphertext.encode()).decode()
+        except InvalidToken as exc:  # wrong key or tampered value
+            raise RuntimeError("Stored token could not be decrypted.") from exc
+
+
+def get_cipher() -> TokenCipher:
+    return TokenCipher(get_settings().token_encryption_key)
+
+
+# ---------------------------------------------------------------------------
+# Browser sessions
+# ---------------------------------------------------------------------------
+# The cookie carries a random 256-bit ID, signed with SESSION_SECRET so tampered
+# cookies are rejected before touching the DB. The DB stores only SHA-256(ID), so a
+# leaked database can't be replayed as live session cookies.
+
+
+def cookie_name(settings: Settings) -> str:
+    # The __Host- prefix forces Secure, Path=/ and no Domain, but browsers only allow it over HTTPS.
+    return "__Host-syncwatch" if settings.is_https else "syncwatch_session"
+
+
+def _serializer(settings: Settings) -> URLSafeSerializer:
+    if not settings.session_secret:
+        raise RuntimeError("SESSION_SECRET is not set.")
+    return URLSafeSerializer(settings.session_secret, salt="syncwatch-session")
+
+
+def _hash(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def load_session(request: Request, db: Session) -> WebSession | None:
+    settings = get_settings()
+    raw = request.cookies.get(cookie_name(settings))
+    if not raw:
+        return None
+    try:
+        session_id = _serializer(settings).loads(raw)
+    except BadSignature:
+        return None
+    if not isinstance(session_id, str):
+        return None
+    ws = db.get(WebSession, _hash(session_id))
+    if ws is None or ws.expires_at <= utcnow():
+        return None
+    return ws
+
+
+def create_session(db: Session, user_id: int | None = None) -> tuple[str, WebSession]:
+    """Create a new session row. Returns (signed cookie value, row). Caller commits."""
+    settings = get_settings()
+    session_id = secrets.token_urlsafe(32)
+    ws = WebSession(
+        id_hash=_hash(session_id),
+        user_id=user_id,
+        csrf_token=secrets.token_urlsafe(32),
+        expires_at=utcnow() + timedelta(hours=settings.session_ttl_hours),
+    )
+    db.add(ws)
+    return _serializer(settings).dumps(session_id), ws
+
+
+def destroy_session(db: Session, ws: WebSession | None) -> None:
+    if ws is not None:
+        db.delete(ws)
+
+
+def purge_expired(db: Session) -> None:
+    db.execute(delete(WebSession).where(WebSession.expires_at <= utcnow()))
+
+
+def set_session_cookie(response: Response, cookie_value: str) -> None:
+    settings = get_settings()
+    response.set_cookie(
+        cookie_name(settings),
+        cookie_value,
+        max_age=settings.session_ttl_hours * 3600,
+        httponly=True,
+        secure=settings.is_https,
+        samesite="lax",  # sent on the top-level redirect back from SnapTrade, not on cross-site POSTs
+        path="/",
+    )
+
+
+def clear_session_cookie(response: Response) -> None:
+    settings = get_settings()
+    response.delete_cookie(cookie_name(settings), path="/", secure=settings.is_https, httponly=True)
+
+
+def sessions_for_user(db: Session, user_id: int) -> list[WebSession]:
+    return list(db.scalars(select(WebSession).where(WebSession.user_id == user_id)))
+
+
+def hash_session_id_for(ws: WebSession) -> str:
+    return ws.id_hash
+
+
+# ---------------------------------------------------------------------------
+# CSRF
+# ---------------------------------------------------------------------------
+
+
+def csrf_ok(ws: WebSession | None, submitted: str | None) -> bool:
+    """Synchronizer-token check for state-changing POST forms."""
+    if ws is None or not submitted:
+        return False
+    return hmac.compare_digest(ws.csrf_token, submitted)
+
+
+# ---------------------------------------------------------------------------
+# Rate limiting (in-memory, per process)
+# ---------------------------------------------------------------------------
+
+
+class SlidingWindowLimiter:
+    """Allow at most `limit` hits per `window` seconds per key.
+
+    In-memory, so it's per process: fine for one Render instance, and documented as a
+    limitation (a shared store such as Redis would be needed to scale out).
+    """
+
+    def __init__(self, limit: int, window_seconds: float):
+        self.limit = limit
+        self.window = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            hits = self._hits.setdefault(key, deque())
+            while hits and now - hits[0] > self.window:
+                hits.popleft()
+            if len(hits) >= self.limit:
+                return False
+            hits.append(now)
+            return True
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+auth_limiter = SlidingWindowLimiter(limit=20, window_seconds=60)
+webhook_limiter = SlidingWindowLimiter(limit=300, window_seconds=60)
+
+
+def client_ip(request: Request) -> str:
+    # Render sits behind a proxy and sets X-Forwarded-For; the first entry is the client.
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+# ---------------------------------------------------------------------------
+# Security headers
+# ---------------------------------------------------------------------------
+
+CSP = (
+    "default-src 'self'; "
+    "img-src 'self' https: data:; "  # brokerage logos are served from SnapTrade's S3 bucket
+    "style-src 'self'; "
+    "script-src 'self'; "
+    "object-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'self' https://dashboard.snaptrade.com; "
+    "frame-ancestors 'none'"
+)
+
+
+async def security_headers_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    response = await call_next(request)
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    if get_settings().is_https:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
