@@ -35,8 +35,11 @@ target-version = "py313"
 extend-exclude = ["alembic/versions"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP", "S", "SIM"]
-ignore = ["B008"]  # FastAPI's Depends()/Form() defaults are the intended pattern
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF", "C4", "RET", "PERF", "PT"]
+ignore = [
+    "B008",   # FastAPI's Depends()/Form() defaults are the intended pattern
+    "PT018",  # "assert a and b" reads fine in these tests
+]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["S101", "S105", "S106"]

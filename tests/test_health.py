@@ -11,16 +11,16 @@ CHECKED = NOW - timedelta(minutes=5)
 
 
 def conn(**kw: object) -> ConnectionSnapshot:
-    defaults: dict[str, object] = dict(
-        connection_id="c1",
-        brokerage_name="Sandbox",
-        disabled=False,
-        disabled_date=None,
-        created_date=NOW - timedelta(days=30),
-        last_checked_at=CHECKED,
-        brokerage_degraded=False,
-        brokerage_maintenance=False,
-    )
+    defaults: dict[str, object] = {
+        "connection_id": "c1",
+        "brokerage_name": "Sandbox",
+        "disabled": False,
+        "disabled_date": None,
+        "created_date": NOW - timedelta(days=30),
+        "last_checked_at": CHECKED,
+        "brokerage_degraded": False,
+        "brokerage_maintenance": False,
+    }
     defaults.update(kw)
     return ConnectionSnapshot(**defaults)
 

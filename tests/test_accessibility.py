@@ -29,7 +29,7 @@ class PageAudit(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
-        if "id" in a and a["id"]:
+        if a.get("id"):
             self.ids.append(a["id"])
         if tag == "html":
             self.lang = a.get("lang")

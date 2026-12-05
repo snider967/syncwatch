@@ -7,6 +7,7 @@ from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
 
 import jwt
+import pytest
 import respx
 from fastapi.testclient import TestClient
 from sqlalchemy import select, update
@@ -280,9 +281,5 @@ def test_wrong_algorithm_is_rejected_before_any_key_lookup() -> None:
         algorithm="HS256",
         headers={"kid": "key-1"},
     )
-    try:
+    with pytest.raises(IdTokenError, match="algorithm"):
         verify_id_token(hs256, "n", disco=NoLookups())  # type: ignore[arg-type]
-    except IdTokenError as exc:
-        assert "algorithm" in str(exc)
-    else:
-        raise AssertionError("HS256 token was accepted")

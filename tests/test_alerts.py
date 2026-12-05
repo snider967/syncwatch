@@ -26,7 +26,7 @@ def outbox(monkeypatch: pytest.MonkeyPatch) -> Iterator[Outbox]:
     settings = get_settings()
     monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
     monkeypatch.setattr(settings, "alert_from_email", "alerts@example.test")
-    yield sent
+    return sent
 
 
 def make_user(opt_in: bool = True, verified: bool = True, email: str | None = "v@example.com") -> int:

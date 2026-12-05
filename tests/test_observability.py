@@ -8,15 +8,15 @@ from fastapi.testclient import TestClient
 from app.config import Settings
 from app.observability import ConfigError, check_settings, validate_settings
 
-GOOD = dict(
-    snaptrade_client_id="c",
-    snaptrade_client_secret="s",
-    snaptrade_consumer_key="k",
-    token_encryption_key="key",
-    session_secret="x" * 40,
-    base_url="https://syncwatch.example",
-    database_url="postgresql://u:p@h/db",
-)
+GOOD = {
+    "snaptrade_client_id": "c",
+    "snaptrade_client_secret": "s",
+    "snaptrade_consumer_key": "k",
+    "token_encryption_key": "key",
+    "session_secret": "x" * 40,
+    "base_url": "https://syncwatch.example",
+    "database_url": "postgresql://u:p@h/db",
+}
 
 
 def app_log(caplog: pytest.LogCaptureFixture) -> str:

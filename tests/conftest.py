@@ -102,7 +102,7 @@ def fresh_state() -> Iterator[None]:
     from app.routes.webhooks import resync_limiter
 
     resync_limiter.reset()
-    yield
+    return
 
 
 @pytest.fixture
