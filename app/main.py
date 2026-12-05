@@ -9,18 +9,24 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.config import get_settings
 from app.db import SessionLocal
+from app.observability import request_logging_middleware, validate_settings
 from app.routes import auth, dashboard, webhooks
 from app.security import security_headers_middleware
 from app.web import Viewer, error_page
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+# httpx logs every outbound URL at INFO. None of ours carry secrets, but keep logs to what we chose to log.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def create_app() -> FastAPI:
     # No /docs or /openapi.json: this is a website, not a public API.
+    validate_settings(get_settings())
     app = FastAPI(title="SyncWatch", docs_url=None, redoc_url=None, openapi_url=None)
     app.middleware("http")(security_headers_middleware)
+    app.middleware("http")(request_logging_middleware)  # added last = runs first, so it times everything
     app.mount("/static", StaticFiles(directory=str(Path(__file__).parent / "static")), name="static")
     app.include_router(auth.router)
     app.include_router(dashboard.router)

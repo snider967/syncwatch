@@ -11,10 +11,11 @@ services:
     healthCheckPath: /healthz
     buildCommand: pip install uv && uv sync --frozen --no-dev
     # Free instances can't run a pre-deploy command, so migrations run at startup (idempotent).
+    # --no-access-log: uvicorn would log full URLs, including the OAuth code/state (app logs paths only).
     startCommand: >-
       .venv/bin/alembic upgrade head &&
       .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port $PORT
-      --proxy-headers --forwarded-allow-ips='*'
+      --proxy-headers --forwarded-allow-ips='*' --no-access-log
     envVars:
       - key: PYTHON_VERSION
         value: "3.13"
