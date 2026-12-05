@@ -65,6 +65,36 @@ def test_refresh_rotates_and_saves_new_pair(snaptrade: respx.MockRouter) -> None
     assert b"grant_type=refresh_token" in body and b"refresh_token=old-refresh" in body
 
 
+def test_refresh_without_scope_keeps_the_granted_scope(snaptrade: respx.MockRouter) -> None:
+    # RFC 6749 §5.1: `scope` may be omitted when unchanged. Saving "" would make the dashboard
+    # claim the webhook permission was never granted, after the first refresh.
+    snaptrade.post(TOKEN_URL).respond(json={"access_token": "new-access", "refresh_token": "new-refresh"})
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="sub-1")
+        db.add(user)
+        db.flush()
+        save_tokens(db, user.id, TokenResponse("a", "r", 3600, "openid email read webhook", raw={}))
+        row = db.get(OAuthToken, user.id)
+        assert row is not None
+        row.expires_at = utcnow() - timedelta(minutes=1)
+        db.commit()
+        assert get_access_token(db, user.id) == "new-access"
+        db.expire_all()
+        row = db.get(OAuthToken, user.id)
+        assert row is not None and row.scope == "openid email read webhook"
+
+
+def test_code_exchange_without_scope_records_the_requested_scope() -> None:
+    from app.config import get_settings
+
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="sub-1")
+        db.add(user)
+        db.flush()
+        row = save_tokens(db, user.id, TokenResponse("a", "r", 3600, "", raw={}))
+        assert row.scope == get_settings().oauth_scopes
+
+
 def test_invalid_grant_clears_tokens(snaptrade: respx.MockRouter) -> None:
     snaptrade.post(TOKEN_URL).respond(json={"error": "invalid_grant"}, status_code=400)
     with SessionLocal() as db:

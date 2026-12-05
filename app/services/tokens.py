@@ -19,6 +19,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.models import OAuthToken, utcnow
 from app.security import TokenCipher, get_cipher
 from app.services.oauth import (
@@ -71,7 +72,9 @@ def save_tokens(
     # doesn't, keep nothing rather than an old token we know is now invalid.
     row.refresh_token_encrypted = cipher.encrypt(tokens.refresh_token) if tokens.refresh_token else None
     row.expires_at = received_at + lifetime
-    row.scope = tokens.scope
+    # RFC 6749 §5.1: `scope` may be omitted when it's the scope already granted (refresh) or the
+    # one requested (code exchange). Saving "" would make the dashboard say "no webhook permission".
+    row.scope = tokens.scope or row.scope or get_settings().oauth_scopes
     row.updated_at = received_at
     return row
 
