@@ -299,5 +299,5 @@ database outage, which can't help.
 The controls already existed, but a reviewer had to piece them together from the README, this log and the tests.
 - **[THREAT-MODEL.md](THREAT-MODEL.md):** assets, trust boundaries and threats (tagged with STRIDE), each mapped to its control and the test that fails without it, plus the risks I accept and why.
 - **[SECURITY.md](../SECURITY.md):** how to report a vulnerability privately (GitHub's private reporting), and what's in scope.
-- **Secret scanning:** gitleaks runs in CI on every push and pull request.
+- **Secret scanning:** gitleaks runs in CI on every push and pull request. A first full scan on 2026-12-05 (131 commits on all branches, plus the current files) found no leaks.
 - **Not added:** a separate bandit step. Ruff already runs the same rules (flake8-bandit, `S`) on every commit, so it would only duplicate them.
