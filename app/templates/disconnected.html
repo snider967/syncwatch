@@ -6,7 +6,9 @@
   {% if revoked %}
   <p>SnapTrade confirmed that SyncWatch's access is revoked, and all of your data has been deleted from SyncWatch.</p>
   {% else %}
-  <p>SyncWatch had no active access to revoke, and all of your data has been deleted from SyncWatch.</p>
+  <p>All of your data has been deleted from SyncWatch. SyncWatch didn't have a usable access grant to revoke
+     (it had probably expired). To be sure, check the connected apps in the
+     <a href="{{ dashboard_url }}" rel="noopener noreferrer">SnapTrade Dashboard</a> and revoke SyncWatch there if it's listed.</p>
   {% endif %}
   <a class="button" href="/">Back to start</a>
 </section>

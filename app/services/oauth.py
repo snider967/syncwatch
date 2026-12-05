@@ -15,7 +15,7 @@ from typing import Any
 import httpx
 
 from app.config import get_settings
-from app.services.discovery import DiscoveryClient, discovery
+from app.services.discovery import DiscoveryClient, DiscoveryError, OAuthEndpoints, discovery
 
 
 class OAuthError(RuntimeError):
@@ -75,7 +75,7 @@ class SnapTradeOAuthClient:
     # --- Step 1: send the user to SnapTrade -----------------------------------------
     def authorization_url(self, *, state: str, code_challenge: str, nonce: str) -> str:
         settings = get_settings()
-        endpoint = self._disco.endpoints().authorization_endpoint
+        endpoint = self._endpoints().authorization_endpoint
         query = urllib.parse.urlencode(
             {
                 "response_type": "code",
@@ -118,7 +118,7 @@ class SnapTradeOAuthClient:
     # --- Revoke ------------------------------------------------------------------------
     def revoke(self, *, refresh_token: str) -> None:
         """Revoking the refresh token also kills its paired access token."""
-        endpoint = self._disco.endpoints().revocation_endpoint
+        endpoint = self._endpoints().revocation_endpoint
         self._post(
             endpoint,
             {
@@ -129,8 +129,15 @@ class SnapTradeOAuthClient:
         )
 
     # --- internals ---------------------------------------------------------------------
+    def _endpoints(self) -> OAuthEndpoints:
+        # A discovery failure is an outage like any other: callers treat it as "try again later".
+        try:
+            return self._disco.endpoints()
+        except DiscoveryError as exc:
+            raise TransientOAuthError(str(exc)) from exc
+
     def _token_request(self, body: dict[str, str]) -> TokenResponse:
-        raw = self._post(self._disco.endpoints().token_endpoint, body)
+        raw = self._post(self._endpoints().token_endpoint, body)
         access_token = raw.get("access_token")
         if not isinstance(access_token, str) or not access_token:
             raise OAuthError("Token response did not include an access_token.")

@@ -340,3 +340,76 @@ def test_healthz_reports_database_outage(client: TestClient, monkeypatch: pytest
 def test_webhook_404_is_json(client: TestClient) -> None:
     resp = client.get("/webhooks/nope")
     assert resp.status_code == 404 and resp.json() == {"ok": False}
+
+
+# ---------------------------------------------------------------------------
+# Loop-1 review fixes
+# ---------------------------------------------------------------------------
+
+
+def test_discovery_outage_during_code_exchange_is_a_friendly_error(
+    client: TestClient, snaptrade: respx.MockRouter
+) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    from app.services.discovery import discovery
+
+    state = parse_qs(urlparse(client.get("/auth/login").headers["location"]).query)["state"][0]
+    discovery.reset()  # force a fresh discovery fetch, which now fails
+    snaptrade.get(OIDC).respond(status_code=503)
+    resp = client.get("/auth/callback", params={"code": "c", "state": state})
+    assert resp.status_code == 400 and "accept the sign-in" in resp.text
+
+
+def test_discovery_outage_during_refresh_keeps_the_user_signed_in(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    from app.services.discovery import discovery
+
+    _signed_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        db.scalars(select(OAuthToken)).one().expires_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    discovery.reset()
+    snaptrade.get(OIDC).respond(status_code=503)
+    token = client.get("/settings").text.split('name="csrf_token" value="')[1].split('"')[0]
+    resp = client.post("/dashboard/refresh", data={"csrf_token": token})
+    assert resp.headers["location"].endswith("refresh_failed")
+    with SessionLocal() as db:
+        assert db.scalars(select(OAuthToken)).first() is not None  # tokens kept for a retry
+
+
+def _corrupt_tokens() -> None:
+    other = TokenCipher(Fernet.generate_key().decode())
+    with SessionLocal() as db:
+        row = db.scalars(select(OAuthToken)).one()
+        row.access_token_encrypted = other.encrypt("a")
+        row.refresh_token_encrypted = other.encrypt("r")
+        row.expires_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+
+
+def test_changed_encryption_key_signs_user_out_instead_of_crashing(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    token = client.get("/settings").text.split('name="csrf_token" value="')[1].split('"')[0]
+    _corrupt_tokens()
+    resp = client.post("/dashboard/refresh", data={"csrf_token": token})
+    assert resp.status_code == 401 and "sign in again" in resp.text.lower()
+    with SessionLocal() as db:
+        assert db.scalars(select(OAuthToken)).first() is None
+
+
+def test_disconnect_with_undecryptable_token_still_deletes_data(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    token = client.get("/settings").text.split('name="csrf_token" value="')[1].split('"')[0]
+    _corrupt_tokens()
+    revoke = snaptrade.post("https://api.snaptrade.com/oauth/revoke_token/").respond(status_code=200)
+    resp = client.post("/settings/disconnect", data={"csrf_token": token})
+    assert resp.status_code == 200 and "SnapTrade Dashboard" in resp.text
+    assert not revoke.called
+    with SessionLocal() as db:
+        assert db.scalars(select(User)).first() is None

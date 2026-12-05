@@ -83,10 +83,24 @@ def clear_tokens(db: Session, user_id: int) -> None:
 
 
 def load_refresh_token(db: Session, user_id: int, cipher: TokenCipher | None = None) -> str | None:
+    """The stored refresh token, or None if there isn't a usable one (missing or undecryptable)."""
     row = db.get(OAuthToken, user_id)
     if row is None or row.refresh_token_encrypted is None:
         return None
-    return (cipher or get_cipher()).decrypt(row.refresh_token_encrypted)
+    try:
+        return (cipher or get_cipher()).decrypt(row.refresh_token_encrypted)
+    except RuntimeError:
+        return None
+
+
+def _decrypt_or_reauth(db: Session, row: OAuthToken, ciphertext: str, cipher: TokenCipher) -> str:
+    """If TOKEN_ENCRYPTION_KEY changed, stored tokens are unreadable: drop them and ask to sign in again."""
+    try:
+        return cipher.decrypt(ciphertext)
+    except RuntimeError:
+        db.delete(row)
+        db.commit()
+        raise ReauthRequired("Stored tokens can't be decrypted (encryption key changed).") from None
 
 
 def get_access_token(
@@ -104,7 +118,7 @@ def get_access_token(
     row = db.get(OAuthToken, user_id)
     if row is None:
         raise ReauthRequired("No tokens stored.")
-    current = cipher.decrypt(row.access_token_encrypted)
+    current = _decrypt_or_reauth(db, row, row.access_token_encrypted, cipher)
     if rejected_token is None and row.expires_at - EXPIRY_MARGIN > utcnow():
         return current
 
@@ -115,7 +129,7 @@ def get_access_token(
         if row is None:
             db.rollback()
             raise ReauthRequired("No tokens stored.")
-        current = cipher.decrypt(row.access_token_encrypted)
+        current = _decrypt_or_reauth(db, row, row.access_token_encrypted, cipher)
         still_valid = row.expires_at - EXPIRY_MARGIN > utcnow()
         if still_valid and (rejected_token is None or current != rejected_token):
             db.rollback()  # release the row lock
@@ -125,7 +139,7 @@ def get_access_token(
             db.commit()
             raise ReauthRequired("No refresh token stored.")
 
-        refresh_token = cipher.decrypt(row.refresh_token_encrypted)
+        refresh_token = _decrypt_or_reauth(db, row, row.refresh_token_encrypted, cipher)
         try:
             new_tokens = oauth.refresh(refresh_token=refresh_token)
         except InvalidGrantError:
