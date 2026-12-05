@@ -84,6 +84,23 @@ def test_refresh_without_scope_keeps_the_granted_scope(snaptrade: respx.MockRout
         assert row is not None and row.scope == "openid email read webhook"
 
 
+def test_refresh_without_a_new_refresh_token_keeps_the_old_one(snaptrade: respx.MockRouter) -> None:
+    # Dropping it would sign the user out at the next expiry even if the old token still works.
+    snaptrade.post(TOKEN_URL).respond(json={"access_token": "new-access", "expires_in": 3600})
+    with SessionLocal() as db:
+        uid = make_user(db)
+        assert get_access_token(db, uid) == "new-access"
+        assert stored(db, uid) == ("new-access", "old-refresh")
+
+
+def test_new_sign_in_without_a_refresh_token_drops_the_old_grants_token() -> None:
+    with SessionLocal() as db:
+        uid = make_user(db, expired=False)
+        save_tokens(db, uid, TokenResponse("signin-access", None, 3600, "read", raw={}))
+        db.commit()
+        assert stored(db, uid) == ("signin-access", None)
+
+
 def test_code_exchange_without_scope_records_the_requested_scope() -> None:
     from app.config import get_settings
 

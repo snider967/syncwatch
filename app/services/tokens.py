@@ -58,6 +58,8 @@ def save_tokens(
     tokens: TokenResponse,
     received_at: datetime | None = None,
     cipher: TokenCipher | None = None,
+    *,
+    is_refresh: bool = False,
 ) -> OAuthToken:
     """Store the full pair atomically (caller commits). Expiry = time received + expires_in."""
     cipher = cipher or get_cipher()
@@ -68,9 +70,14 @@ def save_tokens(
         row = OAuthToken(user_id=user_id)
         db.add(row)
     row.access_token_encrypted = cipher.encrypt(tokens.access_token)
-    # A refresh response should always carry a new refresh token (rotation). If it ever
-    # doesn't, keep nothing rather than an old token we know is now invalid.
-    row.refresh_token_encrypted = cipher.encrypt(tokens.refresh_token) if tokens.refresh_token else None
+    # SnapTrade rotates refresh tokens, so a refresh response should carry a new one. If it ever
+    # doesn't, keep the old one (RFC 6749 §6: a new refresh token is optional). If it was in fact
+    # invalidated, the next refresh gets invalid_grant and asks for sign-in, as dropping it would.
+    # A new sign-in is a new grant, so there an old refresh token is never kept.
+    if tokens.refresh_token:
+        row.refresh_token_encrypted = cipher.encrypt(tokens.refresh_token)
+    elif not is_refresh:
+        row.refresh_token_encrypted = None
     row.expires_at = received_at + lifetime
     # RFC 6749 §5.1: `scope` may be omitted when it's the scope already granted (refresh) or the
     # one requested (code exchange). Saving "" would make the dashboard say "no webhook permission".
@@ -154,7 +161,7 @@ def get_access_token(
             # Network/5xx/other: keep the saved tokens so we can retry later.
             db.rollback()
             raise
-        save_tokens(db, user_id, new_tokens, cipher=cipher)
+        save_tokens(db, user_id, new_tokens, cipher=cipher, is_refresh=True)
         db.commit()
         return new_tokens.access_token
 
