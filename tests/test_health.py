@@ -146,3 +146,16 @@ def test_first_sync_in_progress_has_its_own_summary() -> None:
     new_conn = conn(created_date=NOW - timedelta(hours=1))
     h = evaluate_connection(new_conn, [acct(None, initial=False)], None, NOW, 48, 24)
     assert h.status is Status.HEALTHY and "first sync" in h.summary
+
+
+def test_header_shows_oldest_sync_among_open_accounts() -> None:
+    fresh, stale = acct(2), acct(60)
+    fresh.account_id, stale.account_id = "a1", "a2"
+    closed = acct(900, status="closed")
+    h = evaluate_connection(conn(), [fresh, stale, closed], None, NOW, 48, 24)
+    assert h.last_successful_sync == NOW - timedelta(hours=60)
+
+
+def test_header_says_never_if_any_open_account_never_synced() -> None:
+    h = evaluate_connection(conn(created_date=NOW - timedelta(hours=1)), [acct(2), acct(None)], None, NOW, 48, 24)
+    assert h.last_successful_sync is None

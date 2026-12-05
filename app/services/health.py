@@ -77,8 +77,11 @@ def evaluate_connection(
     stale_after = timedelta(hours=stale_after_hours)
     grace = timedelta(hours=initial_sync_grace_hours)
     account_health = [_account_health(a, conn.created_date, now, stale_after, grace) for a in accounts]
-    syncs = [a.holdings_last_sync for a in accounts if a.holdings_last_sync is not None]
-    last_sync = max(syncs) if syncs else None
+    # The header shows the OLDEST sync among open accounts: "everything here is at least this fresh".
+    # Showing the newest would let one fresh account hide a stale one. Never-synced counts as never.
+    active = [a for a in accounts if a.status not in INACTIVE_ACCOUNT_STATUSES]
+    syncs = [a.holdings_last_sync for a in active]
+    last_sync = None if not syncs or any(t is None for t in syncs) else min(t for t in syncs if t is not None)
 
     notes: list[str] = []
     if conn.brokerage_maintenance:
