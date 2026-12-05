@@ -25,7 +25,7 @@ a { color: var(--accent); }
 
 header.site { background: var(--card); border-bottom: 1px solid var(--border); }
 .bar { display: flex; align-items: center; justify-content: space-between; min-height: 3.5rem; flex-wrap: wrap; gap: .5rem; }
-.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); }
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--fg); display: inline-flex; align-items: center; gap: .45rem; }
 nav { display: flex; gap: 1rem; align-items: center; }
 form.inline { display: inline; }
 button.link { background: none; border: 0; color: var(--accent); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
@@ -105,3 +105,4 @@ time[title]:hover { text-decoration-color: currentColor; }
 .help dt { padding-top: .1rem; }
 .help dd { margin: 0; }
 @media (max-width: 640px) { .help dl { grid-template-columns: 1fr; } }
+.small-button { padding: .3rem .8rem; font-size: .95rem; }

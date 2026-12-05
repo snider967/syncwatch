@@ -11,6 +11,13 @@ event lands on a timeline.
 
 **No brokerage handy?** The `/demo` page shows every state with clearly labelled made-up data.
 
+## Reviewer's 2-minute tour
+
+1. **See it:** open `/demo` on the live app. Every state, with made-up data, no sign-in needed.
+2. **How it works:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has sequence diagrams for sign-in, token refresh, webhooks and the status rules.
+3. **Why it's built this way:** [docs/DECISIONS.md](docs/DECISIONS.md), every choice with its tradeoff.
+4. **Proof it works:** [tests/](tests/), with every OAuth edge case, webhook check and failure path mocked, run in random order on SQLite and Postgres, and the security checks mutation-tested.
+
 ## The problem
 
 When a brokerage connection silently breaks (a password change, an expired brokerage session),

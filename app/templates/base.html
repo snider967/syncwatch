@@ -12,7 +12,7 @@
   <a class="skip" href="#main">Skip to content</a>
   <header class="site">
     <div class="wrap bar">
-      <a class="brand" href="/">SyncWatch</a>
+      <a class="brand" href="/"><img src="{{ asset_url('favicon.svg') }}" alt="" width="22" height="22"> SyncWatch</a>
       {% if user %}
       <nav aria-label="Main">
         <a href="/dashboard">Dashboard</a>
@@ -21,6 +21,12 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button type="submit" class="link">Sign out</button>
         </form>
+      </nav>
+      {% else %}
+      <nav aria-label="Main">
+        <a href="/demo">Demo</a>
+        <a href="/privacy">Privacy</a>
+        <a class="button primary small-button" href="/auth/login">Sign in</a>
       </nav>
       {% endif %}
     </div>
