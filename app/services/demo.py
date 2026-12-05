@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from app.config import get_settings
 from app.models import AccountSnapshot, ConnectionSnapshot, WebhookEvent
 from app.services.health import ConnectionHealth, Status, evaluate_connection
-from app.services.timeline import TimelineEntry, describe, outage_summary
+from app.services.timeline import TimelineEntry, daily_history, describe, outage_summary
 
 STATUS_ORDER = {"broken": 0, "stale": 1, "healthy": 2}
 
@@ -112,6 +112,7 @@ def build_demo(now: datetime) -> DemoData:
         mine = [e for e in events if e.connection_id == h.connection.connection_id]
         outages = outage_summary(mine, now, h.status is Status.BROKEN)
         h.history = outages.text() if outages.incidents else None
+        h.daily = daily_history(mine, now, h.status is Status.BROKEN)
     health.sort(key=lambda h: STATUS_ORDER[h.status.value])
     events.sort(key=lambda e: e.event_timestamp, reverse=True)
     return DemoData(

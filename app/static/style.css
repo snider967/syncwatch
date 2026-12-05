@@ -110,3 +110,8 @@ time[title]:hover { text-decoration-color: currentColor; }
 .support summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
 .support pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem;
   white-space: pre-wrap; font-size: .85rem; margin: .5rem 0 0; user-select: all; }
+.history-strip { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin: .6rem 0 .1rem; max-width: 420px; }
+.history-strip .day { height: 14px; border-radius: 2px; }
+.history-strip .up { background: var(--healthy); opacity: .28; }
+.history-strip .down { background: var(--broken); }
+.history-scale { display: flex; justify-content: space-between; max-width: 420px; font-size: .75rem; color: var(--muted); }

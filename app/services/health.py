@@ -46,6 +46,7 @@ class ConnectionHealth:
     accounts: list[AccountHealth] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     history: str | None = None  # 30-day outage summary, filled in by sync.build_dashboard
+    daily: list[bool] = field(default_factory=list)  # 30 flags, oldest first: broken that day?
 
 
 def _account_health(

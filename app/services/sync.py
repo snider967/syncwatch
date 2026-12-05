@@ -12,7 +12,7 @@ from app.models import AccountSnapshot, ConnectionSnapshot, User, WebhookEvent, 
 from app.services import alerts
 from app.services.health import ConnectionHealth, Status, evaluate_connection
 from app.services.snaptrade_api import SnapTradeApi, snaptrade_api
-from app.services.timeline import TimelineEntry, describe, outage_summary
+from app.services.timeline import TimelineEntry, daily_history, describe, outage_summary
 from app.services.tokens import call_with_token
 
 CONNECTION_STATE_EVENTS = ("CONNECTION_BROKEN", "CONNECTION_FIXED")
@@ -143,6 +143,7 @@ def build_dashboard(db: Session, user_id: int) -> list[ConnectionHealth]:
         )
         outages = outage_summary(mine, now, health.status is Status.BROKEN)
         health.history = outages.text() if outages.incidents else None
+        health.daily = daily_history(mine, now, health.status is Status.BROKEN)
         result.append(health)
     # Problems first: broken, then stale, then healthy.
     order = {"broken": 0, "stale": 1, "healthy": 2}

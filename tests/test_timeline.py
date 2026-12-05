@@ -154,3 +154,35 @@ def test_stored_attempt_shows_up_in_users_timeline(client: TestClient) -> None:
         db.commit()
         [entry] = recent_events(db, uid)
     assert "no account data" in (entry.detail or "")
+
+
+# --- daily_history ------------------------------------------------------------------
+
+from app.services.timeline import daily_history, outage_intervals  # noqa: E402
+
+
+def test_daily_history_has_30_days_and_marks_outage_days() -> None:
+    flags = daily_history([ev("CONNECTION_BROKEN", 50), ev("CONNECTION_FIXED", 26)], NOW, currently_broken=False)
+    assert len(flags) == 30
+    # 50h ago → 26h ago touches the 2nd and 3rd most recent days, not today.
+    assert flags[-1] is False and flags[-2] is True and flags[-3] is True and flags[-4] is False
+
+
+def test_daily_history_marks_today_for_ongoing_outage() -> None:
+    flags = daily_history([ev("CONNECTION_BROKEN", 2)], NOW, currently_broken=True)
+    assert flags[-1] is True and sum(flags) == 1
+
+
+def test_daily_history_all_clear() -> None:
+    assert daily_history([], NOW, currently_broken=False) == [False] * 30
+
+
+def test_outage_intervals_with_missed_fixed_is_a_point() -> None:
+    [(start, end)] = outage_intervals([ev("CONNECTION_BROKEN", 5)], NOW, currently_broken=False)
+    assert start == end
+
+
+def test_demo_page_renders_history_strip(client: TestClient) -> None:
+    page = client.get("/demo").text
+    assert 'class="history-strip"' in page
+    assert "with an outage" in page

@@ -43,6 +43,7 @@ Entries marked **VIVIAN** still need her (also in [vault/QUESTIONS.md](../vault/
 | D-034 | Operational edges: HEAD support, friendly 500s, random test order | Made |
 | D-035 | Webhook events kept for 90 days | Made |
 | D-036 | Abandoned accounts deleted after 30 days | Made |
+| D-037 | Support-ticket details and a 30-day history strip | Made |
 
 ---
 
@@ -268,3 +269,8 @@ it's been, because SyncWatch keeps monitoring them (webhooks, alerts).
 - **When:** during the housekeeping that runs on every `/auth/login`, at most 50 users per request, since Render's free tier has no scheduler.
 - **Where:** `app/services/retention.py`, which also now owns `delete_user_data` (shared with Disconnect).
 - Stated on the privacy page.
+
+## D-037 — Support-ticket details and a 30-day history strip
+- **Support details:** each connection card has a collapsed "Details for a support ticket" block: brokerage, connection ID, status, exact UTC times and per-account sync state, selectable in one click. It targets the vague "my balance is wrong" tickets from the problem statement. Only masked account numbers; nothing a support agent couldn't already see.
+- **History strip:** 30 cells, one per day, red where the connection was broken at any point that day. Built from the stored BROKEN/FIXED events (the same data as the outage summary), rendered with plain HTML/CSS: no chart library, no JavaScript, and a text alternative ("Last 30 days: 2 days with an outage") for screen readers. An outage with a missed FIXED webhook counts on the day it started only.
+- This was the plan's stretch item 3 ("health history chart"), reduced to what the data honestly supports.

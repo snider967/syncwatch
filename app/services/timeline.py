@@ -135,3 +135,36 @@ def outage_summary(
         if currently_broken:
             total += now - max(broken_since, start)
     return OutageSummary(incidents=incidents, broken_for=total)
+
+
+def outage_intervals(
+    events: list[WebhookEvent], now: datetime, currently_broken: bool
+) -> list[tuple[datetime, datetime]]:
+    """Broken periods as (start, end) pairs. An unknown-length outage (missed FIXED) is a point."""
+    relevant = sorted(
+        (e for e in events if e.event_type in ("CONNECTION_BROKEN", "CONNECTION_FIXED")),
+        key=lambda e: e.event_timestamp,
+    )
+    intervals: list[tuple[datetime, datetime]] = []
+    broken_since: datetime | None = None
+    for e in relevant:
+        if e.event_type == "CONNECTION_BROKEN" and broken_since is None:
+            broken_since = e.event_timestamp
+        elif e.event_type == "CONNECTION_FIXED" and broken_since is not None:
+            intervals.append((broken_since, e.event_timestamp))
+            broken_since = None
+    if broken_since is not None:
+        intervals.append((broken_since, now if currently_broken else broken_since))
+    return intervals
+
+
+def daily_history(events: list[WebhookEvent], now: datetime, currently_broken: bool, days: int = 30) -> list[bool]:
+    """One flag per day (oldest first, today last): True if the connection was broken at any point."""
+    intervals = outage_intervals(events, now, currently_broken)
+    today_end = now
+    flags = []
+    for i in range(days - 1, -1, -1):
+        day_end = today_end - timedelta(days=i)
+        day_start = day_end - timedelta(days=1)
+        flags.append(any(start <= day_end and end >= day_start for start, end in intervals))
+    return flags

@@ -62,6 +62,14 @@
   <a class="button" href="{{ dashboard_url }}" rel="noopener noreferrer">Open SnapTrade Dashboard</a>
   {% endif %}
   {% for note in h.notes %}<p class="notice warn">{{ note }}</p>{% endfor %}
+  {% if h.daily %}
+  {% set bad_days = h.daily | select | list | length %}
+  <div class="history-strip" role="img"
+       aria-label="Last 30 days: {{ bad_days }} day{{ '' if bad_days == 1 else 's' }} with an outage">
+    {% for broken in h.daily %}<span class="day {{ 'down' if broken else 'up' }}"></span>{% endfor %}
+  </div>
+  <div class="history-scale" aria-hidden="true"><span>30 days ago</span><span>today</span></div>
+  {% endif %}
   {% if h.history %}<p class="muted small history">{{ h.history }}</p>{% endif %}
 
   {% if h.accounts %}
