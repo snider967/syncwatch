@@ -20,6 +20,8 @@ uv run uvicorn app.main:app --reload
 - [ ] Approve → you land on `/dashboard` and the Sandbox connection appears. **This confirms D-005**
       (`GET /authorizations` works with an OAuth token). If you get an error instead, note the status code: that's the plan's "stop and tell Vivian" case.
 - [ ] Settings shows your email and whether it's verified.
+- [ ] If sign-in instead says **"We couldn't verify your identity"**, the terminal logs `id token rejected: <reason>`.
+      If the reason mentions `azp`, SnapTrade sets `azp` to something other than the client ID: tell Claude (one-line change in `app/services/id_token.py`).
 
 ## 2. OAuth edge cases (SnapTrade's own checklist)
 - [ ] **Consent denial:** sign out, sign in again, click Deny → "Access not granted", nothing stored.
@@ -35,13 +37,19 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
 - [ ] Put `https://<tunnel-host>/webhooks/snaptrade` in the Dashboard's Webhooks section.
 - [ ] In the SnapTrade Dashboard, refresh or reconnect the Sandbox connection.
 - [ ] The timeline shows the event within a minute. The terminal shows `POST /webhooks/snaptrade -> 200`.
+- [ ] If it's `-> 200` but nothing appears in the timeline, check the response body in the tunnel's inspector:
+      `"result": "unknown user"` means the webhook's `userId` isn't the ID token's `sub` (an assumption from the docs).
+      Note both values (the `sub` is `users.snaptrade_sub` in the database) and stop there: the user lookup needs changing.
 - [ ] If it shows `-> 401` (bad signature): capture the body and Signature header from the tunnel's inspector and run
       `uv run python -m scripts.check_webhook_signature body.json "<signature>"`. It tells you which variant SnapTrade uses.
 - [ ] Either way, once you know, remove the unused variant from `app/services/webhooks.py` and its test.
 - [ ] **Broken connection:** SnapTrade's `POST /authorizations/{id}/disable` works on test keys and sends `CONNECTION_BROKEN`. Trigger it on the Sandbox connection (from the API reference "Try it" panel), then check the card turns **Broken** and the timeline shows "Connection broke". Reconnect afterwards.
+- [ ] While it's broken, today's square on the card's 30-day strip is red and the outage summary counts from about when you disabled it (it uses the connection's `disabled_date`).
+- [ ] If the tunnel's inspector shows SnapTrade **retrying** a delivery, note whether `eventTimestamp` stays the same as the first attempt.
 
 ## 4. Deploy and repeat (see DEPLOY.md)
 - [ ] Deploy to Render + Neon; add the production callback and webhook URLs.
+- [ ] If Render's log shows `prepared statement ... does not exist`, switch `DATABASE_URL` to Neon's **direct** (non-pooled) connection string.
 - [ ] Repeat sections 1 and 3 on the live URL from a private window.
 - [ ] Open `/demo` on the live URL; take a fresh screenshot for the README if anything changed.
 
