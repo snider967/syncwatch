@@ -151,6 +151,14 @@ def build_dashboard(db: Session, user_id: int) -> list[ConnectionHealth]:
     return result
 
 
+def is_broken_now(db: Session, user_id: int, connection_id: str) -> bool:
+    """The dashboard's own verdict for one connection. A CONNECTION_BROKEN webhook can arrive after
+    newer evidence that the connection works (SnapTrade retries late), so it isn't proof by itself."""
+    return any(
+        h.connection.connection_id == connection_id and h.status is Status.BROKEN for h in build_dashboard(db, user_id)
+    )
+
+
 def recent_events(db: Session, user_id: int, limit: int = 50) -> list[TimelineEntry]:
     events = list(
         db.scalars(

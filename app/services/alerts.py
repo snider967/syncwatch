@@ -16,7 +16,7 @@ from collections.abc import Callable
 from datetime import timedelta
 from email.message import EmailMessage
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -83,16 +83,36 @@ def maybe_alert_broken(db: Session, user_id: int, connection_id: str, send: Send
     if conn is None:
         return False
     now = utcnow()
-    if conn.last_alert_sent_at and now - conn.last_alert_sent_at < timedelta(hours=settings.alert_cooldown_hours):
+    previous = conn.last_alert_sent_at
+    # Claim the cooldown slot BEFORE sending, with one conditional UPDATE: a webhook alert and a
+    # dashboard sync can race, and only one of them may win (same pattern as _consume_attempt).
+    claimed = db.execute(
+        update(ConnectionSnapshot)
+        .where(
+            ConnectionSnapshot.id == conn.id,
+            or_(
+                ConnectionSnapshot.last_alert_sent_at.is_(None),
+                ConnectionSnapshot.last_alert_sent_at <= now - timedelta(hours=settings.alert_cooldown_hours),
+            ),
+        )
+        .values(last_alert_sent_at=now)
+    )
+    db.commit()
+    if getattr(claimed, "rowcount", 0) != 1:
         return False
 
     try:
         (send or sender)(build_message(user.email, conn.brokerage_name, settings), settings)
     except Exception as exc:  # SMTP down, bad credentials... never break the caller
         log.warning("alert email failed: %s", type(exc).__name__)
+        # Give the slot back so the next break or sync can try again (only if nobody re-claimed it).
+        db.execute(
+            update(ConnectionSnapshot)
+            .where(ConnectionSnapshot.id == conn.id, ConnectionSnapshot.last_alert_sent_at == now)
+            .values(last_alert_sent_at=previous)
+        )
+        db.commit()
         return False
-    conn.last_alert_sent_at = now
-    db.commit()
     log.info("alert email sent for a broken connection")
     return True
 

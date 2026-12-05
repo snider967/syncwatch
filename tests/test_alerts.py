@@ -89,6 +89,25 @@ def test_cooldown_prevents_repeat_emails(outbox: Outbox) -> None:
     assert len(outbox) == 2
 
 
+def test_concurrent_alerts_send_one_email(outbox: Outbox, monkeypatch: pytest.MonkeyPatch) -> None:
+    # A webhook alert and a dashboard sync can race. While the first is still talking to the SMTP
+    # server, the second (another DB session, as in another request) must see the slot as taken.
+    uid = make_user()
+    inner: list[bool] = []
+    started = False
+
+    def slow_sender(msg: EmailMessage, settings: Settings) -> None:
+        nonlocal started
+        if not started:
+            started = True
+            inner.append(alert(uid))
+        outbox.append((msg, settings))
+
+    monkeypatch.setattr(alerts, "sender", slow_sender)
+    assert alert(uid) is True
+    assert inner == [False] and len(outbox) == 1
+
+
 def test_smtp_failure_is_swallowed(outbox: Outbox, monkeypatch: pytest.MonkeyPatch) -> None:
     def boom(msg: EmailMessage, settings: Settings) -> None:
         raise OSError("connection refused")
@@ -104,6 +123,21 @@ def test_broken_webhook_triggers_alert(client: TestClient, outbox: Outbox) -> No
     make_user()
     send(client, payload(eventType="CONNECTION_BROKEN", connectionId="conn-1"))
     assert len(outbox) == 1
+
+
+def test_late_broken_webhook_for_a_working_connection_does_not_alert(client: TestClient, outbox: Outbox) -> None:
+    # SnapTrade retries webhooks 30+ minutes later. By then we may have seen the connection working
+    # (newer snapshot): the dashboard says Healthy, so an email saying "broken" would be wrong.
+    uid = make_user()
+    with SessionLocal() as db:
+        db.scalars(select(ConnectionSnapshot)).one().last_checked_at = utcnow()
+        db.commit()
+    late = (utcnow() - timedelta(minutes=40)).isoformat()
+    resp = send(client, payload(eventType="CONNECTION_BROKEN", connectionId="conn-1", eventTimestamp=late))
+    assert resp.json()["result"] == "stored"  # still on the timeline
+    assert outbox == []
+    with SessionLocal() as db:
+        assert db.get(User, uid) is not None
 
 
 def test_other_webhooks_do_not_alert(client: TestClient, outbox: Outbox) -> None:

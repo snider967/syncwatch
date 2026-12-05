@@ -33,9 +33,12 @@ def resync_user(user_id: int) -> None:
 
 
 def alert_user(user_id: int, connection_id: str) -> None:
+    """Runs after resync_user (same response, tasks run in order), so the snapshot is as fresh as we
+    can get it. Only alert if the dashboard would show the connection as Broken."""
     db = SessionLocal()
     try:
-        alerts.maybe_alert_broken(db, user_id, connection_id)
+        if sync_service.is_broken_now(db, user_id, connection_id):
+            alerts.maybe_alert_broken(db, user_id, connection_id)
     finally:
         db.close()
 
