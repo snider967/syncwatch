@@ -198,3 +198,16 @@ def test_late_broken_event_does_not_override_newer_snapshot(client: TestClient) 
     with SessionLocal() as db:
         [health] = build_dashboard(db, uid)
     assert health.status.value == "healthy"
+
+
+def test_signature_checker_script(tmp_path: Any, capsys: Any) -> None:
+    from scripts.check_webhook_signature import main
+
+    body = json.dumps(payload(), indent=2).encode()
+    f = tmp_path / "body.json"
+    f.write_bytes(body)
+    assert main(["x", str(f), sign(canonical_json(json.loads(body)))]) == 0
+    assert "canonical JSON (sort_keys, compact): MATCH" in capsys.readouterr().out
+    assert main(["x", str(f), sign(body)]) == 0
+    assert "raw body bytes:                      MATCH" in capsys.readouterr().out
+    assert main(["x", str(f), "nope"]) == 1
