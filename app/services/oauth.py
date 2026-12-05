@@ -7,6 +7,7 @@ httpx instead of the SDK helper so we can tell error types apart (see DECISIONS 
 
 import base64
 import hashlib
+import logging
 import secrets
 import urllib.parse
 from dataclasses import dataclass, field
@@ -16,6 +17,8 @@ import httpx
 
 from app.config import get_settings
 from app.services.discovery import DiscoveryClient, DiscoveryError, OAuthEndpoints, discovery
+
+log = logging.getLogger("syncwatch.oauth")
 
 
 class OAuthError(RuntimeError):
@@ -177,6 +180,10 @@ class SnapTradeOAuthClient:
             error = str(payload.get("error", "unknown_error"))
             if error == "invalid_grant":
                 raise InvalidGrantError("The authorization is no longer valid (invalid_grant).")
+            if error == "invalid_client":
+                # Our credentials are wrong (rotated secret, typo in Render's env): every user is affected,
+                # so say so loudly. Users keep their tokens; this isn't their fault.
+                log.error("SnapTrade rejected the OAuth client credentials: check SNAPTRADE_CLIENT_ID/SECRET")
             # Only the OAuth error code is surfaced: error_description can echo request data.
             raise OAuthError(f"OAuth request failed: {resp.status_code} {error}.")
         return payload

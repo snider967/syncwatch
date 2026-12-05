@@ -625,3 +625,45 @@ def test_cross_origin_isolation_headers(client: TestClient) -> None:
     h = client.get("/").headers
     assert h["cross-origin-opener-policy"] == "same-origin"
     assert h["cross-origin-resource-policy"] == "same-origin"
+
+
+# Real responses captured from SnapTrade on 2026-12-05 with deliberately fake credentials.
+REAL_INVALID_CLIENT = {"error": "invalid_client"}
+REAL_API_401 = {
+    "detail": "Given token not valid for any token type",
+    "code": "0000",
+    "messages": [{"token_class": "AccessToken", "token_type": "access", "message": "Token is invalid"}],
+    "status_code": 401,
+}
+
+
+def test_real_invalid_client_response_keeps_tokens_and_logs_loudly(
+    snaptrade: respx.MockRouter, caplog: pytest.LogCaptureFixture
+) -> None:
+    import logging
+
+    from app.services.oauth import TokenResponse
+    from app.services.tokens import save_tokens
+
+    snaptrade.post(TOKEN_URL).respond(status_code=401, json=REAL_INVALID_CLIENT)
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="ic")
+        db.add(user)
+        db.flush()
+        save_tokens(db, user.id, TokenResponse("a", "r", 60, "read", raw={}))
+        db.get(OAuthToken, user.id).expires_at = utcnow() - timedelta(minutes=5)  # type: ignore[union-attr]
+        db.commit()
+        from app.services.oauth import OAuthError
+
+        with caplog.at_level(logging.ERROR, logger="syncwatch.oauth"), pytest.raises(OAuthError) as exc:
+            get_access_token(db, user.id)
+        assert not isinstance(exc.value, ReauthRequired)
+        assert db.get(OAuthToken, user.id) is not None  # not the user's fault: tokens kept
+    assert "client credentials" in caplog.text
+
+
+def test_real_api_401_body_is_treated_as_unauthorized() -> None:
+    with respx.mock() as router:
+        router.get(f"{API}/authorizations").respond(status_code=401, json=REAL_API_401)
+        with pytest.raises(ApiUnauthorized):
+            SnapTradeApi().list_connections("junk")
