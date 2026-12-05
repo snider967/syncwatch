@@ -555,3 +555,32 @@ def test_oversized_chunked_webhook_is_rejected_without_content_length(client: Te
 
     resp = client.post("/webhooks/snaptrade", content=chunks(), headers={"Signature": "x"})
     assert resp.status_code == 413
+
+
+def test_unexpected_error_shows_a_friendly_page(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.routes.dashboard as dash
+    from app.main import app as asgi_app
+
+    def boom(now: object) -> None:
+        raise ValueError("bug")
+
+    monkeypatch.setattr(dash, "build_demo", boom)
+    resp = TestClient(asgi_app, raise_server_exceptions=False).get("/demo")
+    assert resp.status_code == 500 and "unexpected error" in resp.text and "Traceback" not in resp.text
+
+
+def test_unexpected_webhook_error_is_a_plain_500_so_snaptrade_retries(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.routes.webhooks as hooks
+    from app.main import app as asgi_app
+
+    def boom(*a: object, **k: object) -> None:
+        raise ValueError("bug")
+
+    monkeypatch.setattr(hooks.webhook_service, "verify_and_parse", boom)
+    resp = TestClient(asgi_app, raise_server_exceptions=False).post("/webhooks/snaptrade", content=b"{}")
+    assert resp.status_code == 500 and resp.json() == {"ok": False}
+
+
+def test_head_requests_work_for_uptime_monitors(client: TestClient) -> None:
+    assert client.head("/healthz").status_code == 200
+    assert client.head("/").status_code == 200

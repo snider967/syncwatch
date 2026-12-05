@@ -49,7 +49,7 @@ def _signed_out(request: Request, db: Session, viewer: Viewer) -> Response:
     return response
 
 
-@router.get("/")
+@router.api_route("/", methods=["GET", "HEAD"])
 def index(request: Request, db: Session = Depends(get_db)) -> Response:
     viewer = get_viewer(request, db)
     if viewer.user is not None:

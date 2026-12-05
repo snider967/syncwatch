@@ -32,7 +32,8 @@ def create_app() -> FastAPI:
     app.include_router(dashboard.router)
     app.include_router(webhooks.router)
 
-    @app.get("/healthz")
+    # HEAD too: uptime monitors (e.g. UptimeRobot's free plan) probe with HEAD by default.
+    @app.api_route("/healthz", methods=["GET", "HEAD"])
     def healthz() -> JSONResponse:
         """Liveness + DB check for Render's health check (and a keep-alive ping target)."""
         try:
@@ -48,6 +49,19 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False}, status_code=exc.status_code)
         title = "Page not found" if exc.status_code == 404 else "Something went wrong"
         return error_page(request, Viewer(None, None), title, "Head back to the start page.", exc.status_code)
+
+    @app.exception_handler(Exception)
+    async def unexpected_error(request: Request, exc: Exception) -> HTMLResponse | JSONResponse:
+        # The traceback is logged by the request middleware; the user gets a calm page, not a stack trace.
+        if request.url.path.startswith("/webhooks"):
+            return JSONResponse({"ok": False}, status_code=500)  # non-2xx: SnapTrade will retry
+        return error_page(
+            request,
+            Viewer(None, None),
+            "Something went wrong",
+            "SyncWatch hit an unexpected error. It has been logged. Please try again in a moment.",
+            500,
+        )
 
     return app
 
