@@ -105,10 +105,11 @@ fake connections in every state and prints a session cookie for the dashboard.
 
 Tests on Postgres: set `TEST_DATABASE_URL=postgresql://...` before `uv run pytest`.
 
-Checks (the same as CI):
+Run every CI check locally in one command:
 
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+uv run python -m scripts.check
+uv run python -m scripts.check --postgres postgresql://user:pass@localhost:5432/db   # also on Postgres
 ```
 
 ## Deploy
