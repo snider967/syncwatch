@@ -79,13 +79,13 @@ def verify_id_token(id_token: Any, expected_nonce: str, disco: DiscoveryClient |
         raise IdTokenError("ID token nonce does not match this sign-in attempt.")
 
     sub = claims.get("sub")
-    if not isinstance(sub, str) or not sub:
-        raise IdTokenError("ID token has no subject.")
+    if not isinstance(sub, str) or not 0 < len(sub) <= 64:  # a UUID; must fit users.snaptrade_sub
+        raise IdTokenError("ID token has no usable subject.")
 
     email = claims.get("email")
     return Identity(
         sub=sub,
-        email=email if isinstance(email, str) else None,
+        email=email if isinstance(email, str) and len(email) <= 320 else None,
         # Only trust the address when SnapTrade says it's verified.
         email_verified=claims.get("email_verified") is True,
     )

@@ -252,3 +252,15 @@ def test_multiple_audiences_with_our_azp_are_accepted(
     snaptrade.get("https://api.snaptrade.com/authorizations").respond(json=[])
     snaptrade.get("https://api.snaptrade.com/accounts/all").respond(json={"results": []})
     assert _callback_with_claims(client, snaptrade, signer, aud=["test-client", "other"], azp="test-client") == 303
+
+
+def test_overlong_subject_is_rejected(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    assert _callback_with_claims(client, snaptrade, signer, sub="s" * 65) == 400
+
+
+def test_overlong_email_is_dropped_not_stored(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    snaptrade.get("https://api.snaptrade.com/authorizations").respond(json=[])
+    snaptrade.get("https://api.snaptrade.com/accounts/all").respond(json={"results": []})
+    assert _callback_with_claims(client, snaptrade, signer, email="e" * 400 + "@x.com") == 303
+    with SessionLocal() as db:
+        assert db.scalars(select(User)).one().email is None
