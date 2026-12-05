@@ -594,3 +594,31 @@ def test_failed_first_load_does_not_claim_there_are_no_connections(
     sign_in(client, snaptrade, signer)
     page = client.get("/dashboard").text
     assert "load your connections" in page and "No connections yet" not in page
+
+
+def test_rate_limiter_forgets_idle_keys(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.security as sec
+
+    limiter = sec.SlidingWindowLimiter(limit=5, window_seconds=60)
+    clock = [1000.0]
+    monkeypatch.setattr(sec.time, "monotonic", lambda: clock[0])
+    for i in range(limiter.SWEEP_EVERY - 1):
+        limiter.allow(f"ip-{i}")
+    assert len(limiter._hits) == limiter.SWEEP_EVERY - 1
+    clock[0] += 61  # every key is now idle
+    limiter.allow("fresh")  # this call triggers a sweep
+    assert set(limiter._hits) == {"fresh"}
+
+
+def test_rate_limiter_still_limits_after_sweeps() -> None:
+    from app.security import SlidingWindowLimiter
+
+    limiter = SlidingWindowLimiter(limit=3, window_seconds=60)
+    results = [limiter.allow("same") for _ in range(5)]
+    assert results == [True, True, True, False, False]
+
+
+def test_cross_origin_isolation_headers(client: TestClient) -> None:
+    h = client.get("/").headers
+    assert h["cross-origin-opener-policy"] == "same-origin"
+    assert h["cross-origin-resource-policy"] == "same-origin"

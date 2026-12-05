@@ -160,15 +160,27 @@ class SlidingWindowLimiter:
     limitation (a shared store such as Redis would be needed to scale out).
     """
 
+    SWEEP_EVERY = 1000  # calls between sweeps of idle keys
+
     def __init__(self, limit: int, window_seconds: float):
         self.limit = limit
         self.window = window_seconds
         self._hits: dict[str, deque[float]] = {}
         self._lock = threading.Lock()
+        self._calls = 0
+
+    def _sweep(self, now: float) -> None:
+        # Without this, every IP ever seen keeps an entry forever: a slow memory leak.
+        idle = [k for k, hits in self._hits.items() if not hits or now - hits[-1] > self.window]
+        for k in idle:
+            del self._hits[k]
 
     def allow(self, key: str) -> bool:
         now = time.monotonic()
         with self._lock:
+            self._calls += 1
+            if self._calls % self.SWEEP_EVERY == 0:
+                self._sweep(now)
             hits = self._hits.setdefault(key, deque())
             while hits and now - hits[0] > self.window:
                 hits.popleft()
@@ -220,6 +232,9 @@ async def security_headers_middleware(
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    # Isolate our window from cross-origin openers, and stop other sites embedding our resources.
+    response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
+    response.headers.setdefault("Cross-Origin-Resource-Policy", "same-origin")
     if get_settings().is_https:
         response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     path = request.url.path
