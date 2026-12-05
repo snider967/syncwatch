@@ -80,3 +80,42 @@ def test_framework_telemetry_is_disabled() -> None:
 
     cfg = app._telemetry  # type: ignore[attr-defined]
     assert cfg.get("tracing") is False and cfg.get("auto_configure") is False
+
+
+REQUIRED = ("content-security-policy", "x-content-type-options", "referrer-policy", "x-frame-options", "cache-control")
+
+
+def _assert_headers(resp: object) -> None:
+    headers = resp.headers  # type: ignore[attr-defined]
+    missing = [h for h in REQUIRED if h not in headers]
+    assert not missing, f"{resp.status_code} response is missing {missing}"  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "kwargs", "status"),
+    [
+        ("get", "/", {}, 200),
+        ("get", "/dashboard", {}, 303),
+        ("get", "/auth/callback", {}, 400),
+        ("post", "/webhooks/snaptrade", {"content": b"{}"}, 401),
+        ("post", "/auth/logout", {"data": {"csrf_token": "x"}}, 403),
+        ("get", "/nope", {}, 404),
+        ("post", "/webhooks/snaptrade", {"content": b"x" * 70000}, 413),
+    ],
+)
+def test_security_headers_on_every_kind_of_response(
+    client: TestClient, method: str, path: str, kwargs: dict, status: int
+) -> None:
+    resp = getattr(client, method)(path, **kwargs)
+    assert resp.status_code == status
+    _assert_headers(resp)
+
+
+def test_security_headers_on_rate_limited_responses(client: TestClient) -> None:
+    from app.security import auth_limiter
+
+    for _ in range(auth_limiter.limit):
+        auth_limiter.allow("callback:testclient")
+    resp = client.get("/auth/callback")
+    assert resp.status_code == 429
+    _assert_headers(resp)
