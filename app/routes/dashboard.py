@@ -155,7 +155,21 @@ def settings_page(request: Request, db: Session = Depends(get_db)) -> Response:
     viewer = get_viewer(request, db)
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
-    return render(request, "settings.html", viewer, error=None)
+    return render(request, "settings.html", viewer, error=None, notice=request.query_params.get("notice"))
+
+
+@router.post("/settings/alerts")
+def update_alerts(
+    request: Request, csrf_token: str = Form(""), alerts_opt_in: str = Form(""), db: Session = Depends(get_db)
+) -> Response:
+    viewer = get_viewer(request, db)
+    if viewer.user is None:
+        return RedirectResponse("/", status_code=303)
+    if not csrf_ok(viewer.session, csrf_token):
+        return error_page(request, viewer, "Request expired", "Please reload the page and try again.", 403)
+    viewer.user.alerts_opt_in = alerts_opt_in == "on"
+    db.commit()
+    return RedirectResponse("/settings?notice=saved", status_code=303)
 
 
 def delete_user_data(db: Session, user: User) -> None:
@@ -194,6 +208,7 @@ def disconnect(request: Request, csrf_token: str = Form(""), db: Session = Depen
                     "settings.html",
                     viewer,
                     status_code=502,
+                    notice=None,
                     error=(
                         "SnapTrade didn't confirm the disconnect, so your access is still active and no data "
                         "was deleted. Please try again, or revoke SyncWatch in the SnapTrade Dashboard."

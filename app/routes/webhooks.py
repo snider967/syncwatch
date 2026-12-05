@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.db import SessionLocal, get_db
 from app.security import SlidingWindowLimiter, client_ip, webhook_limiter
+from app.services import alerts
 from app.services import sync as sync_service
 from app.services import webhooks as webhook_service
 
@@ -27,6 +28,14 @@ def resync_user(user_id: int) -> None:
     except Exception as exc:  # the next dashboard load or webhook will try again
         db.rollback()
         log.warning("background resync failed for user %s: %s", user_id, type(exc).__name__)
+    finally:
+        db.close()
+
+
+def alert_user(user_id: int, connection_id: str) -> None:
+    db = SessionLocal()
+    try:
+        alerts.maybe_alert_broken(db, user_id, connection_id)
     finally:
         db.close()
 
@@ -53,5 +62,8 @@ async def receive(request: Request, background: BackgroundTasks, db: Session = D
         and resync_limiter.allow(str(outcome.user_id))
     ):
         background.add_task(resync_user, outcome.user_id)
+    connection_id = payload.get("connectionId")
+    if outcome.stored and outcome.user_id and outcome.event_type == "CONNECTION_BROKEN" and connection_id:
+        background.add_task(alert_user, outcome.user_id, str(connection_id))
     # 200 for stored, duplicate, unknown-user and untracked events alike: retrying wouldn't help.
     return JSONResponse({"ok": True, "result": outcome.reason})

@@ -9,6 +9,25 @@
   <p>Signed in with SnapTrade{% if user.email %} as <strong>{{ user.email }}</strong>{% if not user.email_verified %} (unverified){% endif %}{% endif %}.</p>
 </section>
 
+<section class="card">
+  <h2>Email alerts</h2>
+  {% if notice == "saved" %}<p class="notice" role="status">Saved.</p>{% endif %}
+  {% if not alerts_configured %}
+  <p class="muted">Email alerts aren't set up on this deployment.</p>
+  {% elif not user.email or not user.email_verified %}
+  <p class="muted">Alerts need an email address SnapTrade has verified. Verify it in SnapTrade, then sign in again.</p>
+  {% else %}
+  <form method="post" action="/settings/alerts">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="checkbox">
+      <input type="checkbox" name="alerts_opt_in" {% if user.alerts_opt_in %}checked{% endif %}>
+      Email me at <strong>{{ user.email }}</strong> when a connection breaks (at most once every few hours per connection).
+    </label>
+    <button type="submit" class="button">Save</button>
+  </form>
+  {% endif %}
+</section>
+
 <section class="card danger">
   <h2>Disconnect SyncWatch</h2>
   <p>This revokes SyncWatch's access at SnapTrade and permanently deletes everything SyncWatch stored

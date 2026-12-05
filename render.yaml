@@ -32,3 +32,12 @@ services:
         sync: false          # Fernet key; see .env.example for how to generate
       - key: SESSION_SECRET
         sync: false
+      # Optional email alerts (leave unset to disable). See .env.example.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: ALERT_FROM_EMAIL
+        sync: false

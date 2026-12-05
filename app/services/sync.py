@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import AccountSnapshot, ConnectionSnapshot, User, WebhookEvent, utcnow
+from app.services import alerts
 from app.services.health import ConnectionHealth, Status, evaluate_connection
 from app.services.snaptrade_api import SnapTradeApi, snaptrade_api
 from app.services.timeline import TimelineEntry, describe, outage_summary
@@ -24,6 +25,7 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
     now = utcnow()
 
     seen_connections = set()
+    newly_disabled: list[str] = []
     for c in connections:
         seen_connections.add(c.id)
         row = db.scalars(
@@ -31,6 +33,7 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
                 ConnectionSnapshot.user_id == user_id, ConnectionSnapshot.connection_id == c.id
             )
         ).first()
+        is_new = row is None
         if row is None:
             row = ConnectionSnapshot(user_id=user_id, connection_id=c.id)
             db.add(row)
@@ -38,6 +41,9 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
         row.brokerage_logo_url = c.brokerage_logo_url
         row.brokerage_degraded = c.brokerage_degraded
         row.brokerage_maintenance = c.brokerage_maintenance
+        if c.disabled and not is_new and not row.disabled:
+            # It was working last time we looked: catches breaks even if the webhook was missed.
+            newly_disabled.append(c.id)
         row.disabled = c.disabled
         row.disabled_date = c.disabled_date
         row.created_date = c.created_date
@@ -77,6 +83,9 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
     if user is not None:
         user.last_synced_at = now
     db.commit()
+
+    for connection_id in newly_disabled:
+        alerts.maybe_alert_broken(db, user_id, connection_id)
 
 
 def needs_auto_refresh(user: User, max_age_minutes: int) -> bool:

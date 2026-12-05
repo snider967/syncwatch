@@ -44,6 +44,18 @@ class Settings(BaseSettings):
     # rules make late or replayed events harmless (DECISIONS D-011).
     webhook_max_age_seconds: int = Field(default=4 * 3600, ge=60)
 
+    # --- Email alerts (optional; off unless SMTP_HOST and ALERT_FROM_EMAIL are set) ---
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_username: str = ""
+    smtp_password: str = ""
+    alert_from_email: str = ""
+    alert_cooldown_hours: int = Field(default=6, ge=1)
+
+    @property
+    def alerts_configured(self) -> bool:
+        return bool(self.smtp_host and self.alert_from_email)
+
     @property
     def redirect_uri(self) -> str:
         return f"{self.base_url.rstrip('/')}/auth/callback"

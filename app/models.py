@@ -19,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.sql.expression import false
 
 from app.db import Base
 
@@ -60,6 +61,8 @@ class User(Base):
     last_manual_refresh_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     # Last successful read of connections/accounts from SnapTrade (None = never synced).
     last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Email me when a connection breaks (opt-in; only sent to a SnapTrade-verified address).
+    alerts_opt_in: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class WebSession(Base):
@@ -113,6 +116,7 @@ class ConnectionSnapshot(Base):
     brokerage_logo_url: Mapped[str | None] = mapped_column(String(1024))
     brokerage_degraded: Mapped[bool] = mapped_column(Boolean, default=False)
     brokerage_maintenance: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_alert_sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     disabled: Mapped[bool] = mapped_column(Boolean, default=False)
     disabled_date: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_date: Mapped[datetime | None] = mapped_column(UTCDateTime)
