@@ -197,3 +197,9 @@ def test_smtp_send_uses_starttls_and_login(monkeypatch: pytest.MonkeyPatch) -> N
     settings = Settings(smtp_host="smtp.example.test", smtp_username="me", smtp_password="pw", alert_from_email="a@b.c")
     alerts.smtp_send(alerts.build_message("v@example.com", "X", settings), settings)
     assert calls == ["connect smtp.example.test:587", "starttls", "login me", "send"]
+
+
+def test_brokerage_name_with_newlines_cannot_inject_headers() -> None:
+    settings = Settings(alert_from_email="a@b.c", smtp_host="h")
+    msg = alerts.build_message("v@example.com", "Evil\r\nBcc: attacker@example.com", settings)
+    assert msg["Bcc"] is None and "\n" not in msg["Subject"]

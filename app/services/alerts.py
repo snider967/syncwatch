@@ -49,6 +49,8 @@ sender: Sender = smtp_send
 
 
 def build_message(to: str, brokerage: str, settings: Settings) -> EmailMessage:
+    # Brokerage names come from an API: keep them to one printable line (header-injection safe).
+    brokerage = " ".join(brokerage.split())[:100] or "brokerage"
     msg = EmailMessage()
     msg["Subject"] = f"SyncWatch: your {brokerage} connection is broken"
     msg["From"] = settings.alert_from_email

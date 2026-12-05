@@ -40,12 +40,27 @@ def alert_user(user_id: int, connection_id: str) -> None:
         db.close()
 
 
+async def _read_capped(request: Request) -> bytes | None:
+    """Read at most MAX_BODY_BYTES, without buffering an oversized body first. None = too big."""
+    declared = request.headers.get("content-length")
+    if declared is not None and declared.isdigit() and int(declared) > MAX_BODY_BYTES:
+        return None
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_BODY_BYTES:
+            return None
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 @router.post("/webhooks/snaptrade")
 async def receive(request: Request, background: BackgroundTasks, db: Session = Depends(get_db)) -> JSONResponse:
     if not webhook_limiter.allow(client_ip(request)):
         return JSONResponse({"ok": False}, status_code=429)
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
+    body = await _read_capped(request)
+    if body is None:
         return JSONResponse({"ok": False}, status_code=413)
 
     try:

@@ -546,3 +546,12 @@ def test_stale_jwks_is_kept_if_refresh_fails(signer: Signer, monkeypatch: pytest
         clock = disco.time.monotonic() + disco.JWKS_TTL_SECONDS + 1
         monkeypatch.setattr(disco.time, "monotonic", lambda: clock)
         assert client.signing_key("key-1")["kid"] == "key-1"
+
+
+def test_oversized_chunked_webhook_is_rejected_without_content_length(client: TestClient) -> None:
+    def chunks():  # type: ignore[no-untyped-def]
+        for _ in range(70):
+            yield b"x" * 1024
+
+    resp = client.post("/webhooks/snaptrade", content=chunks(), headers={"Signature": "x"})
+    assert resp.status_code == 413
