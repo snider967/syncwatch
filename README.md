@@ -1,0 +1,113 @@
+# SyncWatch
+
+**Know when your brokerage connections break.** Sign in with SnapTrade and see, for each of your
+brokerage connections, whether it's **Healthy**, **Stale** or **Broken**, when it last synced, and
+what to do about it. SnapTrade notifies SyncWatch when something breaks or gets fixed, and every
+event lands on a timeline.
+
+> Live app: _coming soon (Render)_ · Built by Vivian Snider as a SnapTrade Product Engineer application.
+
+<!-- TODO(Vivian): add a screenshot or GIF of the dashboard against the SnapTrade Sandbox brokerage. -->
+
+## The problem
+
+When a brokerage connection silently breaks (a password change, an expired brokerage session),
+apps keep showing the **last cached data**. SnapTrade's own docs note that a disabled connection
+"will continue to return the last cached state". Users don't know their numbers are stale, and
+support teams get vague "my balance is wrong" tickets.
+
+I spent three years as a Tier 3 analyst diagnosing exactly this kind of failure between a SaaS
+platform and Salesforce/Dynamics. SyncWatch makes connection health visible, so the person
+affected knows what's wrong and how to fix it.
+
+## What it does
+
+- **Sign in with SnapTrade** (OAuth 2.0 + OpenID Connect), asking for read-only access: `openid email read webhook`.
+- **Health dashboard:** one card per connection with a status badge, "last successful sync" in plain language, the date it was disabled (if any), and its accounts (masked numbers) with holdings and transaction sync freshness.
+- **Fix-it guidance:** for Broken or Stale connections, a plain-language explanation and a link to the SnapTrade Dashboard, where Personal users reconnect. SyncWatch can't repair connections itself because the user owns them.
+- **Event timeline** built from signed webhooks: broken, fixed, updated, deleted, new account, holdings updated (including which parts failed).
+- **Disconnect** revokes SyncWatch's access at SnapTrade and deletes everything stored about you. If revocation fails, it says so and deletes nothing.
+
+### Health rules
+
+| Status | Rule |
+|---|---|
+| Broken | Connection is disabled, or a `CONNECTION_BROKEN` webhook arrived after our last check. The most recent evidence wins. |
+| Stale | An open account hasn't synced holdings in 48h, or never finished its initial sync 24h after connecting. |
+| Healthy | Everything else. |
+
+Details and reasoning: [docs/DECISIONS.md, D-008](docs/DECISIONS.md#d-008--health-rules-thresholds-needs-vivian).
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Browser] -- "1. Sign in" --> A[SyncWatch<br/>FastAPI on Render]
+  A -- "2. Authorize (PKCE, state, nonce)" --> S[SnapTrade<br/>OAuth server]
+  S -- "3. code + state" --> A
+  A -- "4. Exchange code, verify ID token (JWKS)" --> S
+  A -- "5. Bearer token: /authorizations, /accounts/all" --> API[SnapTrade API]
+  API -. "6. Signed oauth_v1 webhooks" .-> A
+  A <--> DB[(Neon Postgres<br/>encrypted tokens,<br/>snapshots, events)]
+```
+
+| Path | File |
+|---|---|
+| OAuth client (authorize URL, exchange, refresh, revoke) | [app/services/oauth.py](app/services/oauth.py) |
+| ID-token verification | [app/services/id_token.py](app/services/id_token.py) |
+| Token storage, refresh lock, 401 retry | [app/services/tokens.py](app/services/tokens.py) |
+| SnapTrade data API | [app/services/snaptrade_api.py](app/services/snaptrade_api.py) |
+| Health rules (pure functions) | [app/services/health.py](app/services/health.py) |
+| Webhook verification and storage | [app/services/webhooks.py](app/services/webhooks.py) |
+| Routes | [app/routes/](app/routes/) |
+
+## Security decisions
+
+- **Confidential client:** the client secret and tokens never reach the browser. There is no JavaScript at all.
+- **OAuth done carefully:** PKCE S256; single-use, 10-minute `state` bound to the browser session and checked *before* handling error callbacks; nonce; RFC 9207 `iss` check; ID token verified (RS256 pinned, `iss`, `aud`, `exp`, recent `iat`, nonce), with a JWKS refetch on key rotation.
+- **Tokens:** Fernet-encrypted at rest. Refresh tokens rotate, so only one refresh per user runs at a time (in-process lock + `SELECT ... FOR UPDATE`). `invalid_grant` → sign in again; network errors → keep the tokens; 401 → refresh once, retry once.
+- **Webhooks:** HMAC-SHA256 signature with the consumer key, `oauthClientId` check, 300-second replay window, idempotent on `webhookId`, raw `details` never stored.
+- **Web:** server-side sessions (only a hash of the ID is stored), rotated at login, `HttpOnly`/`Secure`/`SameSite=Lax`; CSRF tokens on every POST; strict CSP, `frame-ancestors 'none'`, HSTS, `nosniff`, no referrer; rate limits on sign-in, refresh and webhooks.
+- **Hygiene:** no tokens, codes or account numbers in logs; `pip-audit` and Dependabot in CI.
+
+All of these are covered by tests. See [tests/](tests/) (76 tests, every SnapTrade call mocked).
+
+## Known limitations
+
+- **Render free tier:** the service sleeps after 15 minutes idle; the first request takes about a minute.
+- **Test apps are capped at 5 users** until SnapTrade grants Production Access.
+- **SyncWatch can't repair connections:** Personal users own them, so it links to the SnapTrade Dashboard.
+- **Rate limits are in-memory:** one instance only. Scaling out needs a shared store.
+- **Missed webhooks** (for example during an outage longer than the replay window) only lose a timeline entry: the dashboard re-reads the API on refresh.
+
+## Run it locally
+
+```bash
+# 1. Install uv: https://docs.astral.sh/uv/  (it installs Python 3.13 for you)
+uv sync
+cp .env.example .env          # fill in SnapTrade values and generate the two keys
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload
+# open http://localhost:8000  (register http://localhost:8000/auth/callback in the SnapTrade Dashboard)
+```
+
+No SnapTrade credentials yet? `uv run python -m scripts.seed_local` fills the local database with
+fake connections in every state and prints a session cookie for the dashboard.
+
+Checks (the same as CI):
+
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+```
+
+## Deploy
+
+See [docs/DEPLOY.md](docs/DEPLOY.md): Neon database, Render Blueprint (`render.yaml`), environment
+variables, and registering the callback and webhook URLs with SnapTrade.
+
+## What I'd do next
+
+- A **demo mode** with clearly labelled fixture data, so reviewers can see every state without connecting a brokerage.
+- **Email alerts** on `CONNECTION_BROKEN`.
+- **Health history:** uptime per connection over 30 days, and time-to-detect a broken connection as the key metric.
+- A shared rate limiter and a job queue for webhook follow-ups, to run more than one instance.
