@@ -12,7 +12,7 @@ from datetime import timedelta
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import Request, Response
 from itsdangerous import BadSignature, URLSafeSerializer
-from sqlalchemy import delete, select
+from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -124,14 +124,6 @@ def set_session_cookie(response: Response, cookie_value: str) -> None:
 def clear_session_cookie(response: Response) -> None:
     settings = get_settings()
     response.delete_cookie(cookie_name(settings), path="/", secure=settings.is_https, httponly=True)
-
-
-def sessions_for_user(db: Session, user_id: int) -> list[WebSession]:
-    return list(db.scalars(select(WebSession).where(WebSession.user_id == user_id)))
-
-
-def hash_session_id_for(ws: WebSession) -> str:
-    return ws.id_hash
 
 
 # ---------------------------------------------------------------------------

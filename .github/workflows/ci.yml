@@ -23,7 +23,7 @@ jobs:
       - name: Type check
         run: uv run mypy
       - name: Tests
-        run: uv run pytest
+        run: uv run pytest --cov=app --cov-report=term-missing --cov-fail-under=90
       - name: Migrations match models
         run: uv run alembic upgrade head && uv run alembic check
         env:

@@ -1,0 +1,342 @@
+"""Failure paths: SnapTrade outages, malformed responses, tampered cookies, misconfiguration."""
+
+from datetime import timedelta
+from typing import Any
+
+import httpx
+import pytest
+import respx
+from cryptography.fernet import Fernet
+from fastapi.testclient import TestClient
+from sqlalchemy import select, update
+
+from app.config import get_settings
+from app.db import SessionLocal
+from app.models import OAuthToken, User, WebSession, utcnow
+from app.security import TokenCipher, cookie_name
+from app.services.discovery import DiscoveryClient, DiscoveryError
+from app.services.snaptrade_api import SnapTradeApi, SnapTradeApiError, parse_timestamp
+from app.services.tokens import ApiUnauthorized, ReauthRequired, get_access_token
+from tests.conftest import (
+    API,
+    DISCOVERY_DOC,
+    ISSUER,
+    JWKS_URL,
+    TOKEN_URL,
+    Signer,
+    sample_account,
+    sample_connection,
+    sign_in,
+)
+
+OIDC = f"{ISSUER}/.well-known/openid-configuration"
+
+# ---------------------------------------------------------------------------
+# Discovery
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        httpx.Response(500),
+        httpx.Response(200, text="not json"),
+        httpx.Response(200, json={**DISCOVERY_DOC, "issuer": "https://evil.example"}),
+        httpx.Response(200, json={k: v for k, v in DISCOVERY_DOC.items() if k != "token_endpoint"}),
+        httpx.Response(200, json={**DISCOVERY_DOC, "code_challenge_methods_supported": ["plain"]}),
+    ],
+    ids=["server-error", "not-json", "wrong-issuer", "missing-endpoint", "no-s256"],
+)
+def test_bad_discovery_documents_are_refused(response: httpx.Response) -> None:
+    with respx.mock() as router:
+        router.get(OIDC).mock(return_value=response)
+        with pytest.raises(DiscoveryError):
+            DiscoveryClient().endpoints()
+
+
+def test_discovery_network_error() -> None:
+    with respx.mock() as router:
+        router.get(OIDC).mock(side_effect=httpx.ConnectError("down"))
+        with pytest.raises(DiscoveryError):
+            DiscoveryClient().endpoints()
+
+
+def test_discovery_is_cached() -> None:
+    with respx.mock() as router:
+        route = router.get(OIDC).respond(json=DISCOVERY_DOC)
+        client = DiscoveryClient()
+        client.endpoints()
+        client.endpoints()
+        assert route.call_count == 1
+
+
+def test_unknown_kid_refetch_is_throttled(signer: Signer) -> None:
+    with respx.mock() as router:
+        router.get(OIDC).respond(json=DISCOVERY_DOC)
+        jwks = router.get(JWKS_URL).respond(json={"keys": [signer.jwk()]})
+        client = DiscoveryClient()
+        for _ in range(5):
+            with pytest.raises(DiscoveryError):
+                client.signing_key("made-up-kid")
+        # One initial fetch + one rotation refetch, no matter how many forged kids arrive.
+        assert jwks.call_count == 2
+
+
+def test_jwks_fetch_failure() -> None:
+    with respx.mock() as router:
+        router.get(OIDC).respond(json=DISCOVERY_DOC)
+        router.get(JWKS_URL).respond(status_code=503)
+        with pytest.raises(DiscoveryError):
+            DiscoveryClient().signing_key("key-1")
+
+
+# ---------------------------------------------------------------------------
+# SnapTrade data API
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "error"),
+    [
+        (401, {}, ApiUnauthorized),
+        (429, {}, SnapTradeApiError),
+        (500, {}, SnapTradeApiError),
+        (200, "not json", SnapTradeApiError),
+        (200, {"unexpected": "shape"}, SnapTradeApiError),
+    ],
+)
+def test_api_errors_are_classified(status: int, body: Any, error: type[Exception]) -> None:
+    with respx.mock() as router:
+        kwargs = {"text": body} if isinstance(body, str) else {"json": body}
+        router.get(f"{API}/authorizations").respond(status_code=status, **kwargs)
+        with pytest.raises(error):
+            SnapTradeApi().list_connections("token")
+
+
+def test_api_network_error() -> None:
+    with respx.mock() as router:
+        router.get(f"{API}/accounts/all").mock(side_effect=httpx.ReadTimeout("slow"))
+        with pytest.raises(SnapTradeApiError):
+            SnapTradeApi().list_accounts("token")
+
+
+def test_api_sends_only_the_bearer_token() -> None:
+    with respx.mock() as router:
+        route = router.get(f"{API}/accounts/all").respond(json={"results": []})
+        SnapTradeApi().list_accounts("the-token")
+        req = route.calls.last.request
+        assert req.headers["authorization"] == "Bearer the-token"
+        # No legacy signed-request parameters on an OAuth call.
+        for forbidden in ("clientId", "userId", "userSecret", "timestamp", "consumerKey"):
+            assert forbidden not in str(req.url)
+        assert "signature" not in {k.lower() for k in req.headers}
+
+
+def test_api_skips_malformed_items() -> None:
+    with respx.mock() as router:
+        router.get(f"{API}/accounts/all").respond(json={"results": [{"no": "id"}, "junk", sample_account(None)]})
+        accounts = SnapTradeApi().list_accounts("t")
+        assert [a.id for a in accounts] == ["acct-1"]
+
+
+@pytest.mark.parametrize("value", [None, "", "yesterday", 12345])
+def test_bad_timestamps_parse_to_none(value: Any) -> None:
+    assert parse_timestamp(value) is None
+
+
+def test_naive_timestamp_is_treated_as_utc() -> None:
+    parsed = parse_timestamp("2026-12-01T10:00:00")
+    assert parsed is not None and parsed.utcoffset() == timedelta(0)
+
+
+# ---------------------------------------------------------------------------
+# Sessions and cookies
+# ---------------------------------------------------------------------------
+
+
+def _signed_in(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    snaptrade.get(f"{API}/authorizations").respond(json=[sample_connection()])
+    snaptrade.get(f"{API}/accounts/all").respond(json={"results": []})
+    sign_in(client, snaptrade, signer)
+
+
+def test_tampered_cookie_is_ignored(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    _signed_in(client, snaptrade, signer)
+    name = cookie_name(get_settings())
+    value = client.cookies[name]
+    client.cookies.set(name, value[:-2] + ("AA" if not value.endswith("AA") else "BB"))
+    assert client.get("/dashboard").headers["location"] == "/"
+
+
+def test_expired_session_is_ignored(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    _signed_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        db.execute(update(WebSession).values(expires_at=utcnow() - timedelta(seconds=1)))
+        db.commit()
+    assert client.get("/dashboard").headers["location"] == "/"
+
+
+def test_session_id_is_not_stored_in_plain_text(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    from itsdangerous import URLSafeSerializer
+
+    raw_id = URLSafeSerializer(get_settings().session_secret, salt="syncwatch-session").loads(
+        client.cookies[cookie_name(get_settings())]
+    )
+    with SessionLocal() as db:
+        hashes = list(db.scalars(select(WebSession.id_hash)))
+    assert raw_id not in hashes and len(hashes[0]) == 64
+
+
+def test_wrong_encryption_key_cannot_read_tokens() -> None:
+    a = TokenCipher(Fernet.generate_key().decode())
+    b = TokenCipher(Fernet.generate_key().decode())
+    with pytest.raises(RuntimeError):
+        b.decrypt(a.encrypt("secret"))
+
+
+def test_missing_encryption_key_fails_loudly() -> None:
+    with pytest.raises(RuntimeError):
+        TokenCipher("")
+
+
+# ---------------------------------------------------------------------------
+# Sign-in failure paths
+# ---------------------------------------------------------------------------
+
+
+def test_login_when_snaptrade_is_unreachable(client: TestClient) -> None:
+    with respx.mock() as router:
+        router.get(OIDC).respond(status_code=503)
+        resp = client.get("/auth/login")
+    assert resp.status_code == 502 and "reach SnapTrade" in resp.text
+
+
+def test_login_when_not_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(get_settings(), "snaptrade_client_secret", "")
+    resp = client.get("/auth/login")
+    assert resp.status_code == 503
+
+
+def test_callback_with_generic_error(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    state = parse_qs(urlparse(client.get("/auth/login").headers["location"]).query)["state"][0]
+    resp = client.get("/auth/callback", params={"error": "server_error", "state": state})
+    assert resp.status_code == 400 and "reported an error" in resp.text
+
+
+def test_callback_without_code(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    from urllib.parse import parse_qs, urlparse
+
+    state = parse_qs(urlparse(client.get("/auth/login").headers["location"]).query)["state"][0]
+    resp = client.get("/auth/callback", params={"state": state})
+    assert resp.status_code == 400 and "authorization code" in resp.text
+
+
+def test_sign_in_still_works_if_first_sync_fails(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    snaptrade.get(f"{API}/authorizations").respond(status_code=500)
+    snaptrade.get(f"{API}/accounts/all").respond(status_code=500)
+    sign_in(client, snaptrade, signer)
+    page = client.get("/dashboard")
+    assert page.status_code == 200 and "load your connections" in page.text
+
+
+def test_returning_user_is_updated_not_duplicated(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    _signed_in(client, snaptrade, signer)
+    other = TestClient(client.app, follow_redirects=False)
+    sign_in(other, snaptrade, signer, email="new@example.com", email_verified=False)
+    with SessionLocal() as db:
+        users = list(db.scalars(select(User)))
+    assert len(users) == 1
+    assert users[0].email == "new@example.com" and users[0].email_verified is False
+
+
+# ---------------------------------------------------------------------------
+# Tokens
+# ---------------------------------------------------------------------------
+
+
+def test_missing_refresh_token_means_reauth(snaptrade: respx.MockRouter) -> None:
+    from app.services.oauth import TokenResponse
+    from app.services.tokens import save_tokens
+
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="no-refresh")
+        db.add(user)
+        db.flush()
+        save_tokens(db, user.id, TokenResponse("a", None, 60, "read", raw={}))
+        db.get(OAuthToken, user.id).expires_at = utcnow() - timedelta(minutes=5)  # type: ignore[union-attr]
+        db.commit()
+        route = snaptrade.post(TOKEN_URL).respond(json={})
+        with pytest.raises(ReauthRequired):
+            get_access_token(db, user.id)
+        assert not route.called
+        db.expire_all()
+        assert db.get(OAuthToken, user.id) is None
+
+
+def test_missing_expires_in_assumes_short_lifetime() -> None:
+    from app.services.oauth import TokenResponse
+    from app.services.tokens import save_tokens
+
+    with SessionLocal() as db:
+        user = User(snaptrade_sub="no-expiry")
+        db.add(user)
+        db.flush()
+        row = save_tokens(db, user.id, TokenResponse("a", "r", None, "read", raw={}))
+        assert timedelta(minutes=4) < row.expires_at - utcnow() <= timedelta(minutes=5)
+
+
+def test_token_response_repr_hides_tokens() -> None:
+    from app.services.oauth import TokenResponse
+
+    text = repr(TokenResponse("secret-access", "secret-refresh", 60, "read", raw={"x": 1}))
+    assert "secret" not in text
+
+
+def test_oauth_error_does_not_echo_error_description(snaptrade: respx.MockRouter) -> None:
+    from app.services.oauth import OAuthError, SnapTradeOAuthClient
+
+    snaptrade.post(TOKEN_URL).respond(
+        status_code=400, json={"error": "invalid_request", "error_description": "code=SENSITIVE"}
+    )
+    with pytest.raises(OAuthError) as exc:
+        SnapTradeOAuthClient().exchange_code(code="c", code_verifier="v")
+    assert "SENSITIVE" not in str(exc.value) and "invalid_request" in str(exc.value)
+
+
+# ---------------------------------------------------------------------------
+# Webhook route limits and health check
+# ---------------------------------------------------------------------------
+
+
+def test_oversized_webhook_is_rejected(client: TestClient) -> None:
+    resp = client.post("/webhooks/snaptrade", content=b"x" * (64 * 1024 + 1), headers={"Signature": "x"})
+    assert resp.status_code == 413
+
+
+def test_healthz_reports_database_outage(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main
+
+    class Broken:
+        def __enter__(self) -> "Broken":
+            raise RuntimeError("db down")
+
+        def __exit__(self, *a: object) -> None:
+            return None
+
+    monkeypatch.setattr(main, "SessionLocal", lambda: Broken())
+    resp = client.get("/healthz")
+    assert resp.status_code == 503 and resp.json()["db"] == "unreachable"
+
+
+def test_webhook_404_is_json(client: TestClient) -> None:
+    resp = client.get("/webhooks/nope")
+    assert resp.status_code == 404 and resp.json() == {"ok": False}
