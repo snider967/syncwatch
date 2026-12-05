@@ -7,6 +7,7 @@ import json
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 
@@ -219,6 +220,29 @@ def test_overlong_or_odd_ids_do_not_crash_storage(client: TestClient) -> None:
     assert resp.status_code == 200 and resp.json()["result"] == "stored"
     [e] = events()
     assert e.connection_id is None and e.account_id is None
+
+
+def test_deeply_nested_json_is_rejected_not_a_500(client: TestClient) -> None:
+    # Fits under the 64 KiB cap, but exhausts the JSON parser's stack (RecursionError).
+    resp = client.post("/webhooks/snaptrade", content=b"[" * 60_000, headers={"Signature": "x"})
+    assert resp.status_code == 400 and resp.json()["error"] == "invalid JSON"
+
+
+def test_nul_in_ids_does_not_reach_the_database(client: TestClient) -> None:
+    add_user()
+    assert send(client, payload(webhookId="w\x001")).status_code == 400
+    resp = send(client, payload(webhookId="w-2", connectionId="c\x001", accountId="a\x00"))
+    assert resp.status_code == 200 and resp.json()["result"] == "stored"
+    [e] = events()
+    assert e.connection_id is None and e.account_id is None
+
+
+@pytest.mark.parametrize("user_id", [12345, ["sub-1"], {"id": "sub-1"}, "s" * 65, "sub-1\x00"])
+def test_odd_user_id_is_treated_as_unknown_user(client: TestClient, user_id: Any) -> None:
+    add_user()
+    resp = send(client, payload(userId=user_id))
+    assert resp.status_code == 200 and resp.json()["result"] == "unknown user"
+    assert events() == []
 
 
 def test_overlong_webhook_id_is_rejected_cleanly(client: TestClient) -> None:

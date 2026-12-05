@@ -1,6 +1,7 @@
 """Sign in with SnapTrade: /auth/login, /auth/callback, /auth/logout."""
 
 import logging
+import re
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -32,6 +33,7 @@ router = APIRouter(prefix="/auth")
 log = logging.getLogger("syncwatch.auth")
 
 ATTEMPT_TTL = timedelta(minutes=10)
+STATE_SHAPE = re.compile(r"[A-Za-z0-9_-]{1,128}")  # URL-safe base64, fits auth_attempts.state
 
 
 @router.get("/login")
@@ -104,7 +106,9 @@ def callback(request: Request, db: Session = Depends(get_db)) -> Response:
     q = request.query_params
     state = q.get("state")
     # State is checked first, even for error callbacks, so nobody can inject results into this browser.
-    if not state or viewer.session is None:
+    # Only the shape new_state() makes reaches the database: Postgres rejects a NUL byte in a
+    # query parameter, which would otherwise turn a crafted ?state= into a 500.
+    if not state or not STATE_SHAPE.fullmatch(state) or viewer.session is None:
         return error_page(request, viewer, "Sign-in failed", "Missing or unknown sign-in state. Please start again.")
     attempt = _consume_attempt(db, state, viewer.session.id_hash)
     if attempt is None:

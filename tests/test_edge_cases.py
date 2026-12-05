@@ -139,7 +139,11 @@ def test_api_skips_malformed_items() -> None:
         assert [a.id for a in accounts] == ["acct-1"]
 
 
-@pytest.mark.parametrize("value", [None, "", "yesterday", 12345])
+@pytest.mark.parametrize(
+    "value",
+    # The last two are valid ISO strings whose UTC conversion overflows the calendar.
+    [None, "", "yesterday", 12345, "9999-12-31T23:59:59-23:59", "0001-01-01T00:00:00+23:59"],
+)
 def test_bad_timestamps_parse_to_none(value: Any) -> None:
     assert parse_timestamp(value) is None
 
@@ -472,6 +476,18 @@ def test_parsers_clip_values_to_column_sizes() -> None:
     assert len(c.brokerage_name) == 255
     a = parse_account({"id": "a1", "sync_status": {"transactions": {"last_successful_sync": "2026-12-04T10:00:00Z"}}})
     assert a.transactions_last_sync == "2026-12-04"
+
+
+def test_nul_bytes_from_the_api_store_cleanly_on_any_database(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    # Postgres refuses NUL in text columns; one stray byte would fail every sync for this user.
+    snaptrade.get(f"{API}/authorizations").respond(json=[sample_connection(brokerage={"display_name": "Nor\x00th"})])
+    account = sample_account(None, display_name="Ma\x00rgin", masked_account_number="****3\x00388", status="op\x00en")
+    snaptrade.get(f"{API}/accounts/all").respond(json={"results": [account]})
+    sign_in(client, snaptrade, signer)
+    page = client.get("/dashboard")
+    assert page.status_code == 200 and "North" in page.text and "Margin" in page.text and "3388" in page.text
 
 
 def test_only_https_logo_urls_are_kept() -> None:

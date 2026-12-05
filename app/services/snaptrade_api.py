@@ -53,23 +53,30 @@ def parse_timestamp(value: Any) -> datetime | None:
         return None
     try:
         parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
+        # OverflowError: a valid string at the edge of the calendar with an offset
+        # ("9999-12-31T23:59:59-23:59") can't be converted to UTC.
+        return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+    except (ValueError, OverflowError):
         return None
-    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed.astimezone(UTC)
+
+
+def _no_nul(value: str) -> str:
+    """Postgres can't store NUL in a text column; one in API data would fail the whole sync."""
+    return value.replace("\x00", "")
 
 
 def _mask(number: Any) -> str | None:
     # The API already masks (e.g. "****8443"); re-mask defensively so a full number is never shown.
     if not isinstance(number, str) or not number:
         return None
-    return "****" + number[-4:]
+    return "****" + _no_nul(number)[-4:]
 
 
 def _text(value: Any, max_len: int) -> str | None:
     """A string that fits its DB column, or None. API data is trusted, but not to fit our schema."""
-    if not isinstance(value, str) or not value:
+    if not isinstance(value, str):
         return None
-    return value[:max_len]
+    return _no_nul(value)[:max_len] or None
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -85,14 +92,14 @@ def _https_url(value: Any) -> str | None:
 def _date_only(value: Any) -> str | None:
     """Transactions sync is documented as YYYY-MM-DD; accept a full timestamp by keeping the date."""
     if isinstance(value, str) and len(value) >= 10 and value[4] == "-" and value[7] == "-":
-        return value[:10]
+        return _no_nul(value[:10])
     return None
 
 
 def parse_connection(item: dict[str, Any]) -> Connection:
     brokerage = _dict(item.get("brokerage"))
     return Connection(
-        id=str(item["id"])[:64],
+        id=_no_nul(str(item["id"]))[:64],
         brokerage_name=_text(brokerage.get("display_name"), 255)
         or _text(brokerage.get("name"), 255)
         or "Unknown brokerage",
@@ -114,8 +121,8 @@ def parse_account(item: dict[str, Any]) -> Account:
     tx = _dict(sync.get("transactions"))
     initial = tx.get("initial_sync_completed")
     return Account(
-        id=str(item["id"])[:64],
-        connection_id=str(item.get("connection_id") or item.get("brokerage_authorization") or "")[:64],
+        id=_no_nul(str(item["id"]))[:64],
+        connection_id=_no_nul(str(item.get("connection_id") or item.get("brokerage_authorization") or ""))[:64],
         kind=_text(item.get("kind"), 32) or "investment",
         name=_text(item.get("display_name"), 255) or _text(item.get("name"), 255),
         masked_number=_mask(item.get("masked_account_number") or item.get("number")),

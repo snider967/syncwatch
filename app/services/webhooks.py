@@ -87,8 +87,9 @@ MAX_ID_LENGTH = 64  # matches the DB columns; SnapTrade's IDs are 36-character U
 
 
 def _short_id(value: Any) -> str | None:
-    """Accept an ID only if it's a non-empty string that fits the column (else store nothing)."""
-    if isinstance(value, str) and 0 < len(value) <= MAX_ID_LENGTH:
+    """Accept an ID only if it's a non-empty string that fits the column (else store nothing).
+    NUL is refused too: Postgres can't store it in a text column."""
+    if isinstance(value, str) and 0 < len(value) <= MAX_ID_LENGTH and "\x00" not in value:
         return value
     return None
 
@@ -132,7 +133,10 @@ def verify_and_parse(raw_body: bytes, signature: str | None, now: datetime | Non
     now = now or utcnow()
     try:
         payload = json.loads(raw_body)
-    except ValueError:
+    # RecursionError: a small body of deeply nested brackets ("[[[[...") exhausts the parser's
+    # stack. It isn't a ValueError, and it happens before the signature check, so anyone could
+    # turn it into a 500 without this.
+    except (ValueError, RecursionError):
         raise WebhookRejected("invalid JSON") from None
     if not isinstance(payload, dict):
         raise WebhookRejected("payload is not an object")
@@ -167,7 +171,10 @@ def store_event(db: Session, payload: dict[str, Any]) -> WebhookOutcome:
     if event_type not in TRACKED_EVENTS:
         return WebhookOutcome(False, "event type not tracked", event_type=event_type)
 
-    user = db.scalars(select(User).where(User.snaptrade_sub == payload.get("userId"))).first()
+    # Validate like the other IDs: a non-string userId bound against the varchar column is a
+    # type error on Postgres (500, so SnapTrade would retry forever).
+    sub = _short_id(payload.get("userId"))
+    user = db.scalars(select(User).where(User.snaptrade_sub == sub)).first() if sub else None
     if user is None:
         return WebhookOutcome(False, "unknown user", event_type=event_type)
 

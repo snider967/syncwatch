@@ -96,6 +96,13 @@ def test_mismatched_state_is_rejected(client: TestClient, snaptrade: respx.MockR
     assert not token_route.called
 
 
+def test_state_with_nul_byte_is_rejected_not_a_500(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    # Postgres refuses NUL in text parameters; the state goes straight into a query.
+    start_login(client)
+    resp = client.get("/auth/callback", params={"code": "c", "state": "abc\x00def"})
+    assert resp.status_code == 400
+
+
 def test_state_from_another_browser_is_rejected(client: TestClient, snaptrade: respx.MockRouter) -> None:
     params = start_login(client)
     other_browser = TestClient(client.app, follow_redirects=False)
