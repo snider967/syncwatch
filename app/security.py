@@ -185,10 +185,11 @@ webhook_limiter = SlidingWindowLimiter(limit=300, window_seconds=60)
 
 
 def client_ip(request: Request) -> str:
-    # Render sits behind a proxy and sets X-Forwarded-For; the first entry is the client.
+    # Render's proxy appends the address it saw to X-Forwarded-For. Anything to the left of
+    # that came from the client and can be forged, so for rate limiting we take the LAST entry.
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
-        return forwarded.split(",")[0].strip()
+        return forwarded.split(",")[-1].strip()
     return request.client.host if request.client else "unknown"
 
 

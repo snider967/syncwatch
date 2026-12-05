@@ -176,3 +176,12 @@ def test_healthz(client: TestClient) -> None:
 def test_unknown_page_is_friendly_404(client: TestClient) -> None:
     resp = client.get("/nope")
     assert resp.status_code == 404 and "Page not found" in resp.text
+
+
+def test_rate_limit_key_ignores_forged_forwarded_for() -> None:
+    from starlette.requests import Request
+
+    from app.security import client_ip
+
+    scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4, 203.0.113.9")], "client": ("10.0.0.1", 1)}
+    assert client_ip(Request(scope)) == "203.0.113.9"
