@@ -454,3 +454,44 @@ def test_expired_sessions_are_purged_on_sign_in_attempts(client: TestClient, sna
     client.get("/auth/login")
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(WebSession)) == 1  # only the fresh one
+
+
+def test_parsers_survive_unexpected_shapes() -> None:
+    from app.services.snaptrade_api import parse_account, parse_connection
+
+    c = parse_connection({"id": "c1", "brokerage": "not-an-object", "disabled": "yes"})
+    assert c.brokerage_name == "Unknown brokerage" and c.disabled is False
+    a = parse_account({"id": "a1", "sync_status": ["junk"], "kind": 7, "status": {"x": 1}})
+    assert a.holdings_last_sync is None and a.kind == "investment" and a.status is None
+
+
+def test_parsers_clip_values_to_column_sizes() -> None:
+    from app.services.snaptrade_api import parse_account, parse_connection
+
+    c = parse_connection({"id": "c1", "brokerage": {"display_name": "B" * 1000}})
+    assert len(c.brokerage_name) == 255
+    a = parse_account({"id": "a1", "sync_status": {"transactions": {"last_successful_sync": "2026-12-04T10:00:00Z"}}})
+    assert a.transactions_last_sync == "2026-12-04"
+
+
+def test_only_https_logo_urls_are_kept() -> None:
+    from app.services.snaptrade_api import parse_connection
+
+    assert (
+        parse_connection({"id": "c", "brokerage": {"aws_s3_logo_url": "javascript:alert(1)"}}).brokerage_logo_url
+        is None
+    )
+    assert parse_connection({"id": "c", "brokerage": {"aws_s3_logo_url": "http://x/l.png"}}).brokerage_logo_url is None
+    good = parse_connection({"id": "c", "brokerage": {"aws_s3_logo_url": "https://x/l.png"}})
+    assert good.brokerage_logo_url == "https://x/l.png"
+
+
+def test_long_values_store_cleanly_on_any_database(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    snaptrade.get(f"{API}/authorizations").respond(json=[sample_connection(brokerage={"display_name": "N" * 900})])
+    snaptrade.get(f"{API}/accounts/all").respond(
+        json={"results": [sample_account(None, display_name="A" * 900, status="s" * 99)]}
+    )
+    sign_in(client, snaptrade, signer)
+    assert client.get("/dashboard").status_code == 200

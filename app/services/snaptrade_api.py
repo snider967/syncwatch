@@ -65,12 +65,39 @@ def _mask(number: Any) -> str | None:
     return "****" + number[-4:]
 
 
+def _text(value: Any, max_len: int) -> str | None:
+    """A string that fits its DB column, or None. API data is trusted, but not to fit our schema."""
+    if not isinstance(value, str) or not value:
+        return None
+    return value[:max_len]
+
+
+def _dict(value: Any) -> dict[str, Any]:
+    return value if isinstance(value, dict) else {}
+
+
+def _https_url(value: Any) -> str | None:
+    if isinstance(value, str) and value.startswith("https://") and len(value) <= 1024:
+        return value
+    return None
+
+
+def _date_only(value: Any) -> str | None:
+    """Transactions sync is documented as YYYY-MM-DD; accept a full timestamp by keeping the date."""
+    if isinstance(value, str) and len(value) >= 10 and value[4] == "-" and value[7] == "-":
+        return value[:10]
+    return None
+
+
 def parse_connection(item: dict[str, Any]) -> Connection:
-    brokerage = item.get("brokerage") or {}
+    brokerage = _dict(item.get("brokerage"))
     return Connection(
-        id=str(item["id"]),
-        brokerage_name=str(brokerage.get("display_name") or brokerage.get("name") or "Unknown brokerage"),
-        brokerage_logo_url=brokerage.get("aws_s3_square_logo_url") or brokerage.get("aws_s3_logo_url"),
+        id=str(item["id"])[:64],
+        brokerage_name=_text(brokerage.get("display_name"), 255)
+        or _text(brokerage.get("name"), 255)
+        or "Unknown brokerage",
+        brokerage_logo_url=_https_url(brokerage.get("aws_s3_square_logo_url"))
+        or _https_url(brokerage.get("aws_s3_logo_url")),
         brokerage_degraded=brokerage.get("is_degraded") is True,
         brokerage_maintenance=brokerage.get("maintenance_mode") is True,
         disabled=item.get("disabled") is True,
@@ -80,22 +107,21 @@ def parse_connection(item: dict[str, Any]) -> Connection:
 
 
 def parse_account(item: dict[str, Any]) -> Account:
-    sync = item.get("sync_status") or {}
+    sync = _dict(item.get("sync_status"))
     # Holdings freshness = most recent of the per-data-type sync times the institution reports.
     # Which keys exist depends on the account kind (deposit accounts have no positions/orders).
     holdings_times = [t for t in (parse_timestamp(v) for k, v in sync.items() if k != "transactions") if t is not None]
-    tx = sync.get("transactions") or {}
+    tx = _dict(sync.get("transactions"))
     initial = tx.get("initial_sync_completed")
-    last_tx = tx.get("last_successful_sync")
     return Account(
-        id=str(item["id"]),
-        connection_id=str(item.get("connection_id") or item.get("brokerage_authorization") or ""),
-        kind=str(item.get("kind") or "investment"),
-        name=item.get("display_name") or item.get("name"),
+        id=str(item["id"])[:64],
+        connection_id=str(item.get("connection_id") or item.get("brokerage_authorization") or "")[:64],
+        kind=_text(item.get("kind"), 32) or "investment",
+        name=_text(item.get("display_name"), 255) or _text(item.get("name"), 255),
         masked_number=_mask(item.get("masked_account_number") or item.get("number")),
-        status=item.get("status"),
+        status=_text(item.get("status"), 32),
         holdings_last_sync=max(holdings_times) if holdings_times else None,
-        transactions_last_sync=last_tx if isinstance(last_tx, str) else None,
+        transactions_last_sync=_date_only(tx.get("last_successful_sync")),
         transactions_initial_sync_completed=initial if isinstance(initial, bool) else None,
     )
 
