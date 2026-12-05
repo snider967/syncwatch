@@ -12,7 +12,6 @@ event lands on a timeline.
   <img src="docs/images/demo-mobile-dark.jpg" alt="The same dashboard on a phone in dark mode" width="30%">
 </p>
 
-**No brokerage handy?** The `/demo` page shows every state with clearly labelled made-up data.
 
 ## Reviewer's 2-minute tour
 
@@ -20,6 +19,7 @@ event lands on a timeline.
 2. **How it works:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) has sequence diagrams for sign-in, token refresh, webhooks and the status rules.
 3. **Why it's built this way:** [docs/DECISIONS.md](docs/DECISIONS.md), every choice with its tradeoff.
 4. **Proof it works:** [tests/](tests/), with every OAuth edge case, webhook check and failure path mocked, run in random order on SQLite and Postgres, and the security checks mutation-tested.
+5. **How it evolved:** [CHANGELOG.md](CHANGELOG.md).
 
 ## The problem
 
@@ -85,13 +85,14 @@ Sequence diagrams for sign-in, token refresh, webhooks and status rules: [docs/A
 ## Security decisions
 
 - **Confidential client:** the client secret and tokens never reach the browser. There is no JavaScript at all.
-- **OAuth done carefully:** PKCE S256; single-use, 10-minute `state` bound to the browser session and checked *before* handling error callbacks; nonce; RFC 9207 `iss` check; ID token verified (RS256 pinned, `iss`, `aud`/`azp`, `exp`, recent `iat`, nonce), with a throttled JWKS refetch on key rotation.
+- **OAuth done carefully:** PKCE S256; single-use, 10-minute `state` bound to the browser session and checked *before* handling error callbacks; nonce; RFC 9207 `iss` check; ID token verified (RS256 pinned, `iss`, `aud`/`azp`, `exp`, recent `iat`, nonce), with signing keys refreshed daily and on rotation.
 - **Tokens:** Fernet-encrypted at rest. Refresh tokens rotate, so only one refresh per user runs at a time (in-process lock + `SELECT ... FOR UPDATE`). `invalid_grant` → sign in again; network errors → keep the tokens; 401 → refresh once, retry once.
 - **Webhooks:** HMAC-SHA256 signature with the consumer key, `oauthClientId` check, idempotent on `webhookId`, a 4-hour replay window (so SnapTrade's retries land; late events can't override newer state), raw `details` never stored.
 - **Web:** server-side sessions (only a hash of the ID is stored), rotated at login, `HttpOnly`/`Secure`/`SameSite=Lax`; CSRF tokens on every POST; strict CSP, `frame-ancestors 'none'`, HSTS, `nosniff`, no referrer; rate limits on sign-in, refresh and webhooks.
+- **Privacy:** read-only scopes; no balances, positions or full account numbers stored; webhook events deleted after 90 days; accounts that can no longer be monitored deleted 30 days after the last sign-in.
 - **Hygiene:** request logs carry an ID but never query strings (the OAuth callback has `code` and `state` there), so uvicorn's access log is off; no tokens or account numbers in logs; the app refuses to start in production with missing or weak secrets; `pip-audit` and Dependabot in CI.
 
-All of these are covered by tests: [tests/](tests/) has 225 tests with 96% line and branch coverage, run in random order; the security checks are also mutation-tested. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
+All of these are covered by tests: [tests/](tests/) has over 250 tests with 96% line and branch coverage, run in random order; the security checks are also mutation-tested. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
 
 ## Known limitations
 
