@@ -30,3 +30,31 @@ jobs:
           DATABASE_URL: sqlite:///./ci.db
       - name: Dependency audit
         run: uv export --frozen --no-dev --no-hashes -o requirements-audit.txt && uv run pip-audit -r requirements-audit.txt
+
+  postgres:
+    # Production runs on Neon Postgres; SQLite ignores SELECT ... FOR UPDATE, so run the suite on real Postgres too.
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: syncwatch_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/syncwatch_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --frozen
+      - name: Tests on Postgres
+        run: uv run pytest
+      - name: Migrations up, check, down on Postgres
+        env:
+          DATABASE_URL: postgresql://postgres:ci-only-password@localhost:5432/postgres
+        run: uv run alembic upgrade head && uv run alembic check && uv run alembic downgrade base

@@ -20,7 +20,8 @@ os.environ.update(
         "SNAPTRADE_CLIENT_SECRET": "test-secret",
         "SNAPTRADE_CONSUMER_KEY": "test-consumer-key",
         "BASE_URL": "http://testserver",
-        "DATABASE_URL": f"sqlite:///{(_tmp / 'test.db').as_posix()}",
+        # Set TEST_DATABASE_URL to run the suite against Postgres (CI does; see .github/workflows/ci.yml).
+        "DATABASE_URL": os.environ.get("TEST_DATABASE_URL") or f"sqlite:///{(_tmp / 'test.db').as_posix()}",
         "TOKEN_ENCRYPTION_KEY": Fernet.generate_key().decode(),
         "SESSION_SECRET": "test-session-secret-not-for-production",
     }
