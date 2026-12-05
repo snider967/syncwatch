@@ -3,7 +3,7 @@ and assemble the dashboard view from snapshots + webhook events."""
 
 from datetime import timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -24,37 +24,41 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
     accounts = call_with_token(db, user_id, api.list_accounts)
     now = utcnow()
 
-    seen_connections = set()
+    user = db.get(User, user_id)
+    if user is None:
+        # The user disconnected while we were talking to SnapTrade (e.g. a background re-sync
+        # after a webhook). Don't recreate data for someone who asked us to delete it.
+        db.rollback()
+        return
+
+    # Two queries for all existing rows instead of one per connection/account.
+    existing_conns = {
+        r.connection_id: r for r in db.scalars(select(ConnectionSnapshot).where(ConnectionSnapshot.user_id == user_id))
+    }
+    existing_accts = {
+        r.account_id: r for r in db.scalars(select(AccountSnapshot).where(AccountSnapshot.user_id == user_id))
+    }
+
     newly_disabled: list[str] = []
     for c in connections:
-        seen_connections.add(c.id)
-        row = db.scalars(
-            select(ConnectionSnapshot).where(
-                ConnectionSnapshot.user_id == user_id, ConnectionSnapshot.connection_id == c.id
-            )
-        ).first()
-        is_new = row is None
+        row = existing_conns.pop(c.id, None)
         if row is None:
             row = ConnectionSnapshot(user_id=user_id, connection_id=c.id)
             db.add(row)
+        elif c.disabled and not row.disabled:
+            # It was working last time we looked: catches breaks even if the webhook was missed.
+            newly_disabled.append(c.id)
         row.brokerage_name = c.brokerage_name
         row.brokerage_logo_url = c.brokerage_logo_url
         row.brokerage_degraded = c.brokerage_degraded
         row.brokerage_maintenance = c.brokerage_maintenance
-        if c.disabled and not is_new and not row.disabled:
-            # It was working last time we looked: catches breaks even if the webhook was missed.
-            newly_disabled.append(c.id)
         row.disabled = c.disabled
         row.disabled_date = c.disabled_date
         row.created_date = c.created_date
         row.last_checked_at = now
 
-    seen_accounts = set()
     for a in accounts:
-        seen_accounts.add(a.id)
-        arow = db.scalars(
-            select(AccountSnapshot).where(AccountSnapshot.user_id == user_id, AccountSnapshot.account_id == a.id)
-        ).first()
+        arow = existing_accts.pop(a.id, None)
         if arow is None:
             arow = AccountSnapshot(user_id=user_id, account_id=a.id)
             db.add(arow)
@@ -68,20 +72,10 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
         arow.transactions_initial_sync_completed = a.transactions_initial_sync_completed
         arow.last_checked_at = now
 
-    # Connections/accounts that disappeared (deleted by the user) are removed from the dashboard.
-    db.execute(
-        delete(ConnectionSnapshot).where(
-            ConnectionSnapshot.user_id == user_id, ConnectionSnapshot.connection_id.not_in(seen_connections)
-        )
-    )
-    db.execute(
-        delete(AccountSnapshot).where(
-            AccountSnapshot.user_id == user_id, AccountSnapshot.account_id.not_in(seen_accounts)
-        )
-    )
-    user = db.get(User, user_id)
-    if user is not None:
-        user.last_synced_at = now
+    # Whatever is left wasn't in SnapTrade's answer: the user deleted it, so drop it from the dashboard.
+    for gone in (*existing_conns.values(), *existing_accts.values()):
+        db.delete(gone)
+    user.last_synced_at = now
     db.commit()
 
     for connection_id in newly_disabled:

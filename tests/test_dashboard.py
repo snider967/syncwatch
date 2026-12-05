@@ -266,3 +266,44 @@ def test_robots_txt_hides_private_pages(client: TestClient) -> None:
 
 def test_favicon_is_served(client: TestClient) -> None:
     assert client.get("/static/favicon.svg").status_code == 200
+
+
+def test_resync_after_disconnect_does_not_recreate_data(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    """A background re-sync racing a disconnect must not write rows for a deleted user."""
+    from app.services import sync as sync_service
+    from app.services.snaptrade_api import SnapTradeApi
+
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+
+    class DeletesUserMidSync(SnapTradeApi):
+        def list_accounts(self, access_token: str):  # type: ignore[no-untyped-def]
+            result = super().list_accounts(access_token)
+            with SessionLocal() as other:  # the disconnect lands while we're mid-sync
+                from app.routes.dashboard import delete_user_data
+
+                delete_user_data(other, other.get(User, uid))  # type: ignore[arg-type]
+                other.commit()
+            return result
+
+    with SessionLocal() as db:
+        sync_service.refresh_user_snapshots(db, uid, api=DeletesUserMidSync())
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0
+        assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 0
+
+
+def test_deleted_connection_disappears_on_next_sync(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [sample_connection(), sample_connection(id="c2")], [sample_account(recent(2))])
+    sign_in(client, snaptrade, signer)
+    mock_data(snaptrade, [sample_connection()], [])
+    client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
+    with SessionLocal() as db:
+        assert [c.connection_id for c in db.scalars(select(ConnectionSnapshot))] == ["conn-1"]
+        assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 0

@@ -5,7 +5,7 @@ from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse, Response
-from sqlalchemy import delete
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -176,7 +176,7 @@ def delete_user_data(db: Session, user: User) -> None:
     """Remove everything SyncWatch stores about this user. SQLite doesn't enforce FK cascades
     by default, so each table is cleared explicitly."""
     uid = user.id
-    session_hashes = [h for (h,) in db.query(WebSession.id_hash).filter(WebSession.user_id == uid)]
+    session_hashes = list(db.scalars(select(WebSession.id_hash).where(WebSession.user_id == uid)))
     if session_hashes:
         db.execute(delete(AuthAttempt).where(AuthAttempt.web_session_hash.in_(session_hashes)))
     for model in (WebhookEvent, AccountSnapshot, ConnectionSnapshot, OAuthToken, WebSession):
@@ -196,6 +196,8 @@ def disconnect(request: Request, csrf_token: str = Form(""), db: Session = Depen
     # Hold the same lock as token refresh, so a refresh can't rotate in a new pair mid-disconnect.
     with user_lock(user.id):
         db.expire_all()
+        # Across instances, lock the token row too (Postgres), exactly like a refresh does.
+        db.scalars(select(OAuthToken).where(OAuthToken.user_id == user.id).with_for_update()).first()
         refresh_token = load_refresh_token(db, user.id)
         if refresh_token is not None:
             try:
