@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
@@ -78,11 +79,16 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(StarletteHTTPException)
     async def http_error(request: Request, exc: StarletteHTTPException) -> HTMLResponse | JSONResponse:
+        # Async handlers run on the event loop: the viewer lookup (a DB query) goes to the threadpool.
         if request.url.path.startswith("/webhooks"):
             return JSONResponse({"ok": False}, status_code=exc.status_code)
         title = "Page not found" if exc.status_code == 404 else "Something went wrong"
         return error_page(
-            request, _viewer_or_anonymous(request), title, "Head back to the start page.", exc.status_code
+            request,
+            await run_in_threadpool(_viewer_or_anonymous, request),
+            title,
+            "Head back to the start page.",
+            exc.status_code,
         )
 
     @app.exception_handler(Exception)
@@ -94,7 +100,7 @@ def create_app() -> FastAPI:
             return apply_security_headers(request, JSONResponse({"ok": False}, status_code=500))
         page = error_page(
             request,
-            _viewer_or_anonymous(request),
+            await run_in_threadpool(_viewer_or_anonymous, request),
             "Something went wrong",
             "SyncWatch hit an unexpected error. It has been logged. Please try again in a moment.",
             500,

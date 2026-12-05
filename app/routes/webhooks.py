@@ -3,6 +3,7 @@
 import logging
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -72,7 +73,9 @@ async def receive(request: Request, background: BackgroundTasks, db: Session = D
         log.warning("webhook rejected: %s", exc.reason)
         return JSONResponse({"ok": False, "error": exc.reason}, status_code=exc.status_code)
 
-    outcome = webhook_service.store_event(db, payload)
+    # Synchronous DB work: run it in the threadpool, not on the event loop, which every other request
+    # shares (a slow or waking Neon database would otherwise stall the whole server).
+    outcome = await run_in_threadpool(webhook_service.store_event, db, payload)
     if (
         outcome.stored
         and outcome.user_id is not None

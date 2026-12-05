@@ -262,3 +262,47 @@ def test_unknown_holdings_parts_are_stored_as_other(client: TestClient) -> None:
     )
     [e] = events()
     assert e.details_json == json.dumps({"failed": ["other", "positions"]})
+
+
+def _on_event_loop() -> bool:
+    import asyncio
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return False
+    return True
+
+
+def test_webhook_database_work_runs_off_the_event_loop(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # The handler is async; a synchronous DB call inside it would stall every other request while
+    # the database answers (a waking Neon compute can take seconds).
+    from app.services import webhooks as webhook_service
+
+    real = webhook_service.store_event
+    seen: list[bool] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(_on_event_loop())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(webhook_service, "store_event", spy)
+    add_user()
+    assert send(client, payload()).json()["result"] == "stored"
+    assert seen == [False]
+
+
+def test_error_page_viewer_lookup_runs_off_the_event_loop(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # During a DB outage (the likely cause of a 500) this lookup can wait 10 s for a connection.
+    import app.main as main
+
+    real = main.get_viewer
+    seen: list[bool] = []
+
+    def spy(*args: Any, **kwargs: Any) -> Any:
+        seen.append(_on_event_loop())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(main, "get_viewer", spy)
+    assert client.get("/no-such-page").status_code == 404
+    assert seen == [False]
