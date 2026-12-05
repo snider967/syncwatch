@@ -62,7 +62,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)) -> Response:
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
     load_error = None
-    if not sync_service.has_snapshots(db, viewer.user.id):
+    if sync_service.needs_auto_refresh(viewer.user, get_settings().auto_refresh_minutes):
         try:
             sync_service.refresh_user_snapshots(db, viewer.user.id)
         except ReauthRequired:
@@ -81,6 +81,7 @@ def dashboard(request: Request, db: Session = Depends(get_db)) -> Response:
         load_error=load_error,
         notice=request.query_params.get("notice"),
         stale_after_hours=get_settings().stale_after_hours,
+        last_synced_at=viewer.user.last_synced_at,
     )
 
 

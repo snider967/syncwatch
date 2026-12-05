@@ -58,6 +58,8 @@ class User(Base):
     last_login_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     # Last time the user pressed "Refresh status" (for the cooldown).
     last_manual_refresh_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Last successful read of connections/accounts from SnapTrade (None = never synced).
+    last_synced_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
 
 class WebSession(Base):

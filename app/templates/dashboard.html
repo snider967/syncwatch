@@ -2,7 +2,10 @@
 {% block title %}Connection health{% endblock %}
 {% block content %}
 <div class="heading-row">
-  <h1>Connection health</h1>
+  <div>
+    <h1>Connection health</h1>
+    <p class="muted small">Checked with SnapTrade {{ relative_time(last_synced_at) }}.</p>
+  </div>
   <form method="post" action="/dashboard/refresh">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <button type="submit" class="button">Refresh status</button>

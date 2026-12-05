@@ -185,3 +185,32 @@ def test_rate_limit_key_ignores_forged_forwarded_for() -> None:
 
     scope = {"type": "http", "headers": [(b"x-forwarded-for", b"1.2.3.4, 203.0.113.9")], "client": ("10.0.0.1", 1)}
     assert client_ip(Request(scope)) == "203.0.113.9"
+
+
+def test_zero_connections_do_not_hit_the_api_on_every_load(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)  # sign-in performs the first sync
+    calls_before = snaptrade.calls.call_count
+    client.get("/dashboard")
+    client.get("/dashboard")
+    assert snaptrade.calls.call_count == calls_before
+
+
+def test_dashboard_re_reads_snaptrade_when_snapshot_is_old(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        user = db.scalars(select(User)).one()
+        user.last_synced_at = utcnow() - timedelta(minutes=16)
+        db.commit()
+    accounts_route = snaptrade.get(f"{API}/accounts/all").respond(json={"results": []})
+    before = accounts_route.call_count
+    client.get("/dashboard")
+    assert accounts_route.call_count == before + 1
+    with SessionLocal() as db:
+        user = db.scalars(select(User)).one()
+        assert user.last_synced_at is not None and utcnow() - user.last_synced_at < timedelta(minutes=1)

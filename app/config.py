@@ -38,6 +38,8 @@ class Settings(BaseSettings):
 
     # --- Abuse limits ---
     refresh_cooldown_seconds: int = 60
+    # Dashboard re-reads SnapTrade on load when the last sync is older than this.
+    auto_refresh_minutes: int = Field(default=15, ge=1)
     webhook_max_age_seconds: int = 300
 
     @property

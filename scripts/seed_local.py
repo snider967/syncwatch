@@ -22,7 +22,7 @@ def main() -> None:
         sys.exit("Refusing to seed a non-SQLite database.")
     now = utcnow()
     with SessionLocal() as db:
-        user = User(snaptrade_sub="local-demo-user", email="demo@example.com", email_verified=True)
+        user = User(snaptrade_sub="local-demo-user", email="demo@example.com", email_verified=True, last_synced_at=now)
         db.add(user)
         db.flush()
         conns = [

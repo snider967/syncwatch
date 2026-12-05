@@ -1,11 +1,13 @@
 """Pull the user's connections + accounts from SnapTrade and store them as snapshots,
 and assemble the dashboard view from snapshots + webhook events."""
 
+from datetime import timedelta
+
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import AccountSnapshot, ConnectionSnapshot, WebhookEvent, utcnow
+from app.models import AccountSnapshot, ConnectionSnapshot, User, WebhookEvent, utcnow
 from app.services.health import ConnectionHealth, evaluate_connection
 from app.services.snaptrade_api import SnapTradeApi, snaptrade_api
 from app.services.tokens import call_with_token
@@ -70,14 +72,17 @@ def refresh_user_snapshots(db: Session, user_id: int, api: SnapTradeApi | None =
             AccountSnapshot.user_id == user_id, AccountSnapshot.account_id.not_in(seen_accounts)
         )
     )
+    user = db.get(User, user_id)
+    if user is not None:
+        user.last_synced_at = now
     db.commit()
 
 
-def has_snapshots(db: Session, user_id: int) -> bool:
-    return (
-        db.scalars(select(ConnectionSnapshot.id).where(ConnectionSnapshot.user_id == user_id).limit(1)).first()
-        is not None
-    )
+def needs_auto_refresh(user: User, max_age_minutes: int) -> bool:
+    """Re-read SnapTrade on page load if we've never synced, or the snapshot is older than max_age."""
+    if user.last_synced_at is None:
+        return True
+    return utcnow() - user.last_synced_at > timedelta(minutes=max_age_minutes)
 
 
 def build_dashboard(db: Session, user_id: int) -> list[ConnectionHealth]:
