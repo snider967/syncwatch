@@ -44,6 +44,7 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
       `uv run python -m scripts.check_webhook_signature body.json "<signature>"`. It tells you which variant SnapTrade uses.
 - [ ] Either way, once you know, remove the unused variant from `app/services/webhooks.py` and its test.
 - [ ] **Broken connection:** SnapTrade's `POST /authorizations/{id}/disable` works on test keys and sends `CONNECTION_BROKEN`. Trigger it on the Sandbox connection (from the API reference "Try it" panel), then check the card turns **Broken** and the timeline shows "Connection broke". Reconnect afterwards.
+      If the "Try it" panel can't call it for this connection (it normally authenticates with a consumer key and `userSecret`, which OAuth users don't have), note that and move on: ask SnapTrade support how to break a Sandbox connection for an OAuth app.
 - [ ] While it's broken, today's square on the card's 30-day strip is red and the outage summary counts from about when you disabled it (it uses the connection's `disabled_date`).
 - [ ] If the tunnel's inspector shows SnapTrade **retrying** a delivery, note whether `eventTimestamp` stays the same as the first attempt.
 

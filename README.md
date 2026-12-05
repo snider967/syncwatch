@@ -92,7 +92,7 @@ Sequence diagrams for sign-in, token refresh, webhooks and status rules: [docs/A
 - **Privacy:** read-only scopes; no balances, positions or full account numbers stored; webhook events deleted after 90 days; accounts that can no longer be monitored deleted 30 days after the last sign-in.
 - **Hygiene:** request logs carry an ID but never query strings (the OAuth callback has `code` and `state` there), so uvicorn's access log is off; no tokens or account numbers in logs; the app refuses to start in production with missing or weak secrets; `pip-audit` and Dependabot in CI.
 
-All of these are covered by tests: [tests/](tests/) has over 250 tests with 96% line and branch coverage, run in random order; the security checks are also mutation-tested. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
+All of these are covered by tests: [tests/](tests/) has over 290 tests with 96% line and branch coverage, run in random order; the security checks are also mutation-tested. Every SnapTrade call is mocked, and CI runs the suite on both SQLite and Postgres 17.
 
 ## Known limitations
 

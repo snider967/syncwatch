@@ -3,6 +3,23 @@
 How SyncWatch got here, grouped by what changed and why. Commit-level detail is in `git log`;
 the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Unreleased — afternoon review loops (2026-12-05)
+Ten review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
+
+**Reliability**
+- Two syncs for one user (page load + webhook re-sync) can no longer collide on a new connection (was a 500).
+- A disconnect during a sync's write can't fail the sync or leave rows behind.
+- When SnapTrade is down or slow, the dashboard backs off for 2 minutes instead of waiting up to ~40 s on every page load.
+- Token responses that omit `scope` or `refresh_token` no longer lose the granted scope or sign the user out early.
+- A break seen only by the sync (no webhook) now shows on the 30-day strip and in the outage summary.
+
+**Security**
+- Crafted input can't cause 500s: deeply nested webhook JSON, NUL bytes in IDs and the OAuth `state`, out-of-range dates.
+- An ID token whose `azp` names another client is rejected.
+- No "broken" email for a connection that already works again; one email per cooldown even under concurrent webhooks.
+
+**Quality:** 292 tests (from 265), 96% line and branch coverage.
+
 ## 0.3 — Hardening and quality (2026-12-05)
 A line-by-line review of every file, then repeated review → fix → verify loops.
 
