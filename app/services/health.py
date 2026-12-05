@@ -33,6 +33,7 @@ class AccountHealth:
     account: AccountSnapshot
     fresh: bool
     note: str
+    monitored: bool = True  # closed/archived accounts are shown but don't affect status
 
 
 @dataclass
@@ -51,7 +52,7 @@ def _account_health(
     acct: AccountSnapshot, conn_created: datetime | None, now: datetime, stale_after: timedelta, grace: timedelta
 ) -> AccountHealth:
     if acct.status in INACTIVE_ACCOUNT_STATUSES:
-        return AccountHealth(acct, True, f"Account is {acct.status}; not monitored.")
+        return AccountHealth(acct, True, f"Account is {acct.status}; not monitored.", monitored=False)
     past_grace = conn_created is None or now - conn_created > grace
     if acct.transactions_initial_sync_completed is False:
         if past_grace:
@@ -123,10 +124,7 @@ def evaluate_connection(
         return ConnectionHealth(
             connection=conn,
             status=Status.STALE,
-            summary=(
-                f"{len(stale_accounts)} of {len(account_health)} account(s) haven't synced "
-                f"in over {stale_after_hours} hours or never finished syncing."
-            ),
+            summary=_stale_summary(len(stale_accounts), sum(h.monitored for h in account_health), stale_after_hours),
             next_step=(
                 "SnapTrade syncs holdings daily. If this lasts more than a day, try reconnecting in the "
                 "SnapTrade Dashboard; the brokerage may also be having problems."
@@ -145,6 +143,14 @@ def evaluate_connection(
         accounts=account_health,
         notes=notes,
     )
+
+
+def _stale_summary(stale: int, monitored: int, hours: int) -> str:
+    what = f"synced in over {hours} hours, or never finished syncing"
+    if monitored == 1:
+        return f"This account hasn't {what}."
+    verb = "hasn't" if stale == 1 else "haven't"
+    return f"{stale} of {monitored} accounts {verb} {what}."
 
 
 def _healthy_summary(account_health: list[AccountHealth]) -> str:

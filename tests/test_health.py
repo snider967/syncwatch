@@ -159,3 +159,19 @@ def test_header_shows_oldest_sync_among_open_accounts() -> None:
 def test_header_says_never_if_any_open_account_never_synced() -> None:
     h = evaluate_connection(conn(created_date=NOW - timedelta(hours=1)), [acct(2), acct(None)], None, NOW, 48, 24)
     assert h.last_successful_sync is None
+
+
+def test_stale_summary_grammar() -> None:
+    one = evaluate_connection(conn(), [acct(60)], None, NOW, 48, 24)
+    assert one.summary.startswith("This account hasn't synced")
+    a1, a2 = acct(60), acct(3)
+    a1.account_id, a2.account_id = "a1", "a2"
+    two = evaluate_connection(conn(), [a1, a2], None, NOW, 48, 24)
+    assert two.summary.startswith("1 of 2 accounts hasn't synced")
+
+
+def test_closed_accounts_do_not_count_in_stale_summary() -> None:
+    a1, closed = acct(60), acct(900, status="closed")
+    a1.account_id, closed.account_id = "a1", "a2"
+    h = evaluate_connection(conn(), [a1, closed], None, NOW, 48, 24)
+    assert h.summary.startswith("This account hasn't synced")

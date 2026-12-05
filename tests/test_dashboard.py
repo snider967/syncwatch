@@ -307,3 +307,14 @@ def test_deleted_connection_disappears_on_next_sync(
     with SessionLocal() as db:
         assert [c.connection_id for c in db.scalars(select(ConnectionSnapshot))] == ["conn-1"]
         assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 0
+
+
+def test_demo_has_status_summary_and_time_tooltips(client: TestClient) -> None:
+    page = client.get("/demo").text
+    assert 'aria-label="Summary"' in page
+    assert "1 broken" in page and "1 stale" in page and "3 healthy" in page
+    assert '<time datetime="' in page and 'title="' in page and "UTC" in page
+
+
+def test_closed_accounts_get_a_neutral_marker(client: TestClient) -> None:
+    assert 'class="dot off"' in client.get("/demo").text

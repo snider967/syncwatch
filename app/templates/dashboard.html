@@ -8,7 +8,7 @@
 <div class="heading-row">
   <div>
     <h1>Connection health</h1>
-    <p class="muted small">Checked with SnapTrade {{ relative_time(last_synced_at) }}.</p>
+    <p class="muted small">Checked with SnapTrade {{ time_tag(last_synced_at) }}.</p>
   </div>
   {% if not demo %}
   <form method="post" action="/dashboard/refresh">
@@ -21,6 +21,17 @@
 {% set notices = {"refreshed": "Status refreshed from SnapTrade.", "cooldown": "Status was refreshed less than a minute ago. Try again shortly.", "refresh_failed": "SnapTrade didn't respond. Showing the last known status."} %}
 {% if notice in notices %}<p class="notice" role="status">{{ notices[notice] }}</p>{% endif %}
 {% if load_error %}<p class="notice warn" role="alert">{{ load_error }}</p>{% endif %}
+
+{% if connections %}
+{% set n_broken = connections | selectattr("status.value", "equalto", "broken") | list | length %}
+{% set n_stale = connections | selectattr("status.value", "equalto", "stale") | list | length %}
+{% set n_healthy = connections | length - n_broken - n_stale %}
+<ul class="summary" aria-label="Summary">
+  {% if n_broken %}<li><span class="badge broken">{{ n_broken }} broken</span></li>{% endif %}
+  {% if n_stale %}<li><span class="badge stale">{{ n_stale }} stale</span></li>{% endif %}
+  {% if n_healthy %}<li><span class="badge healthy">{{ n_healthy }} healthy</span></li>{% endif %}
+</ul>
+{% endif %}
 
 {% if not connections %}
 <section class="card empty">
@@ -38,8 +49,8 @@
     {% endif %}
     <div>
       <h2 id="conn-{{ loop.index }}">{{ h.connection.brokerage_name }}</h2>
-      <p class="muted">Last successful sync: <strong>{{ relative_time(h.last_successful_sync) }}</strong>
-        {% if h.connection.disabled_date %} · Disabled {{ relative_time(h.connection.disabled_date) }}{% endif %}
+      <p class="muted">Last successful sync: <strong>{{ time_tag(h.last_successful_sync) if h.last_successful_sync else 'not yet' }}</strong>
+        {% if h.connection.disabled_date %} · Disabled {{ time_tag(h.connection.disabled_date) }}{% endif %}
       </p>
     </div>
     <span class="badge {{ h.status.value }}">{{ h.status.value | capitalize }}</span>
@@ -62,9 +73,9 @@
       <tr>
         <td>{{ a.account.name or "Account" }} <span class="muted">{{ a.account.masked_number or "" }}</span>
           <span class="muted small">{{ a.account.kind | replace("_", " ") }}</span></td>
-        <td data-label="Holdings synced">{{ relative_time(a.account.holdings_last_sync) }}</td>
+        <td data-label="Holdings synced">{{ time_tag(a.account.holdings_last_sync) }}</td>
         <td data-label="Transactions through">{{ a.account.transactions_last_sync or "—" }}</td>
-        <td data-label="State"><span class="dot {{ 'ok' if a.fresh else 'bad' }}" aria-hidden="true"></span>{{ a.note }}</td>
+        <td data-label="State"><span class="dot {{ 'off' if not a.monitored else ('ok' if a.fresh else 'bad') }}" aria-hidden="true"></span>{{ a.note }}</td>
       </tr>
     {% endfor %}
     </tbody>
@@ -83,7 +94,7 @@
   <ol class="timeline">
     {% for entry in events %}
     <li class="event tone-{{ entry.tone }}">
-      <time datetime="{{ entry.event.event_timestamp.isoformat() }}">{{ relative_time(entry.event.event_timestamp) }}</time>
+      {{ time_tag(entry.event.event_timestamp) }}
       <div>
         <strong>{{ entry.title }}</strong>
         {% if entry.event.connection_id in names %}<span class="muted">· {{ names[entry.event.connection_id] }}</span>{% endif %}

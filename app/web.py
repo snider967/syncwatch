@@ -1,12 +1,14 @@
 """Shared helpers for routes: templates, the signed-in user, error pages."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from fastapi.templating import Jinja2Templates
+from markupsafe import Markup, escape
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -16,6 +18,18 @@ from app.services.health import relative_time
 
 templates = Jinja2Templates(directory=str(Path(__file__).parent / "templates"))
 templates.env.globals["relative_time"] = lambda when: relative_time(when, utcnow())
+
+
+def time_tag(when: datetime | None) -> Markup:
+    """'3 hours ago', with the exact UTC time in a tooltip and a machine-readable datetime."""
+    text = relative_time(when, utcnow())
+    if when is None:
+        return escape(text)
+    exact = when.strftime("%d %b %Y, %H:%M UTC")
+    return Markup('<time datetime="{}" title="{}">{}</time>').format(when.isoformat(), exact, text)
+
+
+templates.env.globals["time_tag"] = time_tag
 
 
 @dataclass
