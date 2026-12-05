@@ -4,7 +4,7 @@ How SyncWatch got here, grouped by what changed and why. Commit-level detail is 
 the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Unreleased — afternoon review loops (2026-12-05)
-Fourteen review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
+Fifteen review → fix → verify loops; every fix has a test that failed on the old code (on Postgres where it matters).
 
 **Reliability**
 - Two syncs for one user (page load + webhook re-sync) can no longer collide on a new connection (was a 500).
@@ -16,13 +16,14 @@ Fourteen review → fix → verify loops; every fix has a test that failed on th
 
 **Operations**
 - `/healthz` no longer queries the database. Render checks it every few seconds, which would have kept Neon's free compute awake and used up its monthly allowance mid-month. `/healthz/db` keeps the database check.
+- The webhook signature checker (for the live test) tries both keys and both encodings, and no longer crashes on a truncated capture.
 
 **Security**
 - Crafted input can't cause 500s: deeply nested webhook JSON, NUL bytes in IDs and the OAuth `state`, out-of-range dates.
 - An ID token whose `azp` names another client is rejected.
 - No "broken" email for a connection that already works again; one email per cooldown even under concurrent webhooks.
 
-**Quality:** 295 tests (from 265), 96% line and branch coverage.
+**Quality:** 296 tests (from 265), 96% line and branch coverage.
 
 ## 0.3 — Hardening and quality (2026-12-05)
 A line-by-line review of every file, then repeated review → fix → verify loops.
