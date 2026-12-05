@@ -100,3 +100,8 @@ time[title]:hover { text-decoration-color: currentColor; }
 .step-n { display: inline-grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%;
   background: var(--accent); color: var(--on-accent); font-weight: 700; }
 .preview { border-left: 6px solid var(--broken); max-width: 640px; }
+.help summary { cursor: pointer; font-weight: 600; }
+.help dl { display: grid; grid-template-columns: max-content 1fr; gap: .5rem 1rem; margin: .75rem 0; }
+.help dt { padding-top: .1rem; }
+.help dd { margin: 0; }
+@media (max-width: 640px) { .help dl { grid-template-columns: 1fr; } }

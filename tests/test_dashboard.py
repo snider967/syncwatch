@@ -358,3 +358,15 @@ def test_disconnect_checkbox_is_required_in_the_form(
     mock_data(snaptrade, [], [])
     sign_in(client, snaptrade, signer)
     assert 'name="confirm" value="yes" required' in client.get("/settings").text
+
+
+def test_status_explainer_is_on_the_dashboard(client: TestClient) -> None:
+    page = client.get("/demo").text
+    assert "<details" in page and "What do these statuses mean?" in page
+
+
+def test_404_keeps_the_signed_in_header(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    page = client.get("/does-not-exist")
+    assert page.status_code == 404 and "Sign out" in page.text

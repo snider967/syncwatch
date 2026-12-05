@@ -14,11 +14,25 @@ from app.db import SessionLocal
 from app.observability import request_logging_middleware, validate_settings
 from app.routes import auth, dashboard, webhooks
 from app.security import security_headers_middleware
-from app.web import Viewer, error_page
+from app.web import Viewer, error_page, get_viewer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 # httpx logs every outbound URL at INFO. None of ours carry secrets, but keep logs to what we chose to log.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def _viewer_or_anonymous(request: Request) -> Viewer:
+    """Error pages keep the signed-in header when possible, but never fail because of it."""
+    try:
+        with SessionLocal() as db:
+            viewer = get_viewer(request, db)
+            if viewer.user is not None:
+                db.expunge(viewer.user)
+            if viewer.session is not None:
+                db.expunge(viewer.session)
+            return viewer
+    except Exception:
+        return Viewer(None, None)
 
 
 def create_app() -> FastAPI:
@@ -62,7 +76,9 @@ def create_app() -> FastAPI:
         if request.url.path.startswith("/webhooks"):
             return JSONResponse({"ok": False}, status_code=exc.status_code)
         title = "Page not found" if exc.status_code == 404 else "Something went wrong"
-        return error_page(request, Viewer(None, None), title, "Head back to the start page.", exc.status_code)
+        return error_page(
+            request, _viewer_or_anonymous(request), title, "Head back to the start page.", exc.status_code
+        )
 
     @app.exception_handler(Exception)
     async def unexpected_error(request: Request, exc: Exception) -> HTMLResponse | JSONResponse:
@@ -71,7 +87,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"ok": False}, status_code=500)  # non-2xx: SnapTrade will retry
         return error_page(
             request,
-            Viewer(None, None),
+            _viewer_or_anonymous(request),
             "Something went wrong",
             "SyncWatch hit an unexpected error. It has been logged. Please try again in a moment.",
             500,

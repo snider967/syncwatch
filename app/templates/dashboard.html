@@ -73,7 +73,7 @@
       <tr>
         <td>{{ a.account.name or "Account" }} <span class="muted">{{ a.account.masked_number or "" }}</span>
           <span class="muted small">{{ a.account.kind | replace("_", " ") }}</span></td>
-        <td data-label="Holdings synced">{{ time_tag(a.account.holdings_last_sync) }}</td>
+        <td data-label="Holdings synced">{{ time_tag(a.account.holdings_last_sync) if a.account.holdings_last_sync else "not yet" }}</td>
         <td data-label="Transactions through">{{ a.account.transactions_last_sync or "—" }}</td>
         <td data-label="State"><span class="dot {{ 'off' if not a.monitored else ('ok' if a.fresh else 'bad') }}" aria-hidden="true"></span>{{ a.note }}</td>
       </tr>
@@ -108,5 +108,18 @@
   {% endif %}
 </section>
 
-<p class="muted small">Stale means an account hasn't synced in over {{ stale_after_hours }} hours. SnapTrade normally syncs holdings once a day.</p>
+<details class="card help">
+  <summary>What do these statuses mean?</summary>
+  <dl>
+    <dt><span class="badge healthy">Healthy</span></dt>
+    <dd>SnapTrade can reach the brokerage and every open account synced within the last {{ stale_after_hours }} hours.</dd>
+    <dt><span class="badge stale">Stale</span></dt>
+    <dd>The connection works, but an account hasn't synced in over {{ stale_after_hours }} hours, or its first sync never finished.
+        SnapTrade normally syncs holdings once a day, so this usually means a brokerage-side problem.</dd>
+    <dt><span class="badge broken">Broken</span></dt>
+    <dd>SnapTrade lost access (often after a password change or an expired brokerage session). Apps keep showing the
+        last cached data until you reconnect in the SnapTrade Dashboard.</dd>
+  </dl>
+  <p class="muted small">SyncWatch only reads status. It can't fix connections itself, because they belong to you in SnapTrade.</p>
+</details>
 {% endblock %}
