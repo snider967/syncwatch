@@ -78,8 +78,9 @@ th { color: var(--muted); font-weight: 600; }
 .timeline { list-style: none; padding: 0; margin: 0; }
 .timeline li { padding: .4rem 0; border-top: 1px solid var(--border); display: flex; gap: .75rem; flex-wrap: wrap; }
 .timeline time { color: var(--muted); min-width: 8rem; }
-.event.connection_broken strong { color: var(--broken); }
-.event.connection_fixed strong { color: var(--healthy); }
+.tone-bad strong { color: var(--broken); }
+.tone-good strong { color: var(--healthy); }
+.history { margin: .25rem 0 0; }
 .site-footer { color: var(--muted); font-size: .85rem; padding-bottom: 2rem; }
 .actions { display: flex; gap: .75rem; flex-wrap: wrap; }
 .notice.demo { background: var(--stale-bg); border: 1px dashed var(--stale); margin-bottom: 1rem; }

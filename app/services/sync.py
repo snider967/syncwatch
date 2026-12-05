@@ -8,8 +8,9 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import AccountSnapshot, ConnectionSnapshot, User, WebhookEvent, utcnow
-from app.services.health import ConnectionHealth, evaluate_connection
+from app.services.health import ConnectionHealth, Status, evaluate_connection
 from app.services.snaptrade_api import SnapTradeApi, snaptrade_api
+from app.services.timeline import TimelineEntry, describe, outage_summary
 from app.services.tokens import call_with_token
 
 CONNECTION_STATE_EVENTS = ("CONNECTION_BROKEN", "CONNECTION_FIXED")
@@ -96,36 +97,38 @@ def build_dashboard(db: Session, user_id: int) -> list[ConnectionHealth]:
         )
     )
     accounts = list(db.scalars(select(AccountSnapshot).where(AccountSnapshot.user_id == user_id)))
-    result = []
-    for conn in conns:
-        latest = db.scalars(
-            select(WebhookEvent)
-            .where(
+    state_events = list(
+        db.scalars(
+            select(WebhookEvent).where(
                 WebhookEvent.user_id == user_id,
-                WebhookEvent.connection_id == conn.connection_id,
                 WebhookEvent.event_type.in_(CONNECTION_STATE_EVENTS),
-            )
-            .order_by(WebhookEvent.event_timestamp.desc())
-            .limit(1)
-        ).first()
-        result.append(
-            evaluate_connection(
-                conn,
-                [a for a in accounts if a.connection_id == conn.connection_id],
-                latest,
-                now,
-                settings.stale_after_hours,
-                settings.initial_sync_grace_hours,
+                WebhookEvent.event_timestamp >= now - timedelta(days=60),
             )
         )
+    )
+    result = []
+    for conn in conns:
+        mine = [e for e in state_events if e.connection_id == conn.connection_id]
+        latest = max(mine, key=lambda e: e.event_timestamp, default=None)
+        health = evaluate_connection(
+            conn,
+            [a for a in accounts if a.connection_id == conn.connection_id],
+            latest,
+            now,
+            settings.stale_after_hours,
+            settings.initial_sync_grace_hours,
+        )
+        outages = outage_summary(mine, now, health.status is Status.BROKEN)
+        health.history = outages.text() if outages.incidents else None
+        result.append(health)
     # Problems first: broken, then stale, then healthy.
     order = {"broken": 0, "stale": 1, "healthy": 2}
     result.sort(key=lambda h: order[h.status.value])
     return result
 
 
-def recent_events(db: Session, user_id: int, limit: int = 50) -> list[WebhookEvent]:
-    return list(
+def recent_events(db: Session, user_id: int, limit: int = 50) -> list[TimelineEntry]:
+    events = list(
         db.scalars(
             select(WebhookEvent)
             .where(WebhookEvent.user_id == user_id)
@@ -133,3 +136,4 @@ def recent_events(db: Session, user_id: int, limit: int = 50) -> list[WebhookEve
             .limit(limit)
         )
     )
+    return [describe(e) for e in events]

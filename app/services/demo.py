@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 
 from app.config import get_settings
 from app.models import AccountSnapshot, ConnectionSnapshot, WebhookEvent
-from app.services.health import ConnectionHealth, evaluate_connection
+from app.services.health import ConnectionHealth, Status, evaluate_connection
+from app.services.timeline import TimelineEntry, describe, outage_summary
 
 STATUS_ORDER = {"broken": 0, "stale": 1, "healthy": 2}
 
@@ -19,7 +20,7 @@ STATUS_ORDER = {"broken": 0, "stale": 1, "healthy": 2}
 @dataclass
 class DemoData:
     connections: list[ConnectionHealth]
-    events: list[WebhookEvent]
+    events: list[TimelineEntry]
     names: dict[str, str]
     last_synced_at: datetime
 
@@ -93,6 +94,8 @@ def build_demo(now: datetime) -> DemoData:
         _event(4, "CONNECTION_BROKEN", "demo-northstar", now, 27),
         _event(5, "CONNECTION_FIXED", "demo-maple", now, 75),
         _event(6, "CONNECTION_BROKEN", "demo-maple", now, 80),
+        _event(7, "CONNECTION_ATTEMPTED", "demo-new", now, 1.2, '{"result": "INVALID_MFA_CODE"}'),
+        _event(8, "CONNECTION_ATTEMPTED", "demo-new", now, 1.1, '{"result": "SUCCESS"}'),
     ]
     health = [
         evaluate_connection(
@@ -105,11 +108,15 @@ def build_demo(now: datetime) -> DemoData:
         )
         for cid, c in conns.items()
     ]
+    for h in health:
+        mine = [e for e in events if e.connection_id == h.connection.connection_id]
+        outages = outage_summary(mine, now, h.status is Status.BROKEN)
+        h.history = outages.text() if outages.incidents else None
     health.sort(key=lambda h: STATUS_ORDER[h.status.value])
     events.sort(key=lambda e: e.event_timestamp, reverse=True)
     return DemoData(
         connections=health,
-        events=events,
+        events=[describe(e) for e in events],
         names={cid: c.brokerage_name for cid, c in conns.items()},
         last_synced_at=now - timedelta(minutes=2),
     )

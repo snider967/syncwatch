@@ -140,3 +140,9 @@ def test_accounts_under_a_broken_connection_are_marked_frozen() -> None:
     assert h.status is Status.BROKEN
     assert [a.fresh for a in h.accounts] == [False]
     assert "Frozen" in h.accounts[0].note
+
+
+def test_first_sync_in_progress_has_its_own_summary() -> None:
+    new_conn = conn(created_date=NOW - timedelta(hours=1))
+    h = evaluate_connection(new_conn, [acct(None, initial=False)], None, NOW, 48, 24)
+    assert h.status is Status.HEALTHY and "first sync" in h.summary

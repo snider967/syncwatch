@@ -44,6 +44,7 @@ class ConnectionHealth:
     last_successful_sync: datetime | None
     accounts: list[AccountHealth] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    history: str | None = None  # 30-day outage summary, filled in by sync.build_dashboard
 
 
 def _account_health(
@@ -135,12 +136,24 @@ def evaluate_connection(
     return ConnectionHealth(
         connection=conn,
         status=Status.HEALTHY,
-        summary="Connected and syncing normally." if accounts else "Connected. No accounts reported yet.",
+        summary=_healthy_summary(account_health),
         next_step=None,
         last_successful_sync=last_sync,
         accounts=account_health,
         notes=notes,
     )
+
+
+def _healthy_summary(account_health: list[AccountHealth]) -> str:
+    if not account_health:
+        return "Connected. No accounts reported yet."
+    if any(
+        h.account.holdings_last_sync is None or h.account.transactions_initial_sync_completed is False
+        for h in account_health
+        if h.account.status not in INACTIVE_ACCOUNT_STATUSES
+    ):
+        return "Connected. The first sync is still in progress."
+    return "Connected and syncing normally."
 
 
 def relative_time(when: datetime | None, now: datetime) -> str:

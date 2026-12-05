@@ -51,6 +51,7 @@
   <a class="button" href="{{ dashboard_url }}" rel="noopener noreferrer">Open SnapTrade Dashboard</a>
   {% endif %}
   {% for note in h.notes %}<p class="notice warn">{{ note }}</p>{% endfor %}
+  {% if h.history %}<p class="muted small history">{{ h.history }}</p>{% endif %}
 
   {% if h.accounts %}
   <table>
@@ -80,12 +81,14 @@
   {% endif %}
   {% if events %}
   <ol class="timeline">
-    {% for e in events %}
-    <li class="event {{ e.event_type | lower }}">
-      <time datetime="{{ e.event_timestamp.isoformat() }}">{{ relative_time(e.event_timestamp) }}</time>
-      <strong>{{ e.event_type | replace("_", " ") | title }}</strong>
-      {% if e.connection_id in names %}<span>{{ names[e.connection_id] }}</span>{% endif %}
-      {% if e.details_json %}<span class="muted">{{ e.details_json }}</span>{% endif %}
+    {% for entry in events %}
+    <li class="event tone-{{ entry.tone }}">
+      <time datetime="{{ entry.event.event_timestamp.isoformat() }}">{{ relative_time(entry.event.event_timestamp) }}</time>
+      <div>
+        <strong>{{ entry.title }}</strong>
+        {% if entry.event.connection_id in names %}<span class="muted">· {{ names[entry.event.connection_id] }}</span>{% endif %}
+        {% if entry.detail %}<div class="small">{{ entry.detail }}</div>{% endif %}
+      </div>
     </li>
     {% endfor %}
   </ol>

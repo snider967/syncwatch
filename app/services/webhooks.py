@@ -29,6 +29,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import User, WebhookEvent, utcnow
 from app.services.snaptrade_api import parse_timestamp
+from app.services.timeline import ATTEMPT_RESULTS
 
 log = logging.getLogger("syncwatch.webhooks")
 
@@ -95,8 +96,10 @@ def signature_valid(raw_body: bytes, payload: Any, signature: str | None, consum
     return any(hmac.compare_digest(c, signature.strip()) for c in candidates)
 
 
-def summarize_details(event_type: str, details: Any) -> dict[str, Any] | None:
-    """Keep only what the timeline shows: which holdings parts failed. Never store raw details."""
+def summarize_details(event_type: str, details: Any, attempt_result: Any = None) -> dict[str, Any] | None:
+    """Keep only what the timeline shows. Never store raw details (they can contain account data)."""
+    if event_type == "CONNECTION_ATTEMPTED" and isinstance(attempt_result, str):
+        return {"result": attempt_result if attempt_result in ATTEMPT_RESULTS else "OTHER"}
     if not isinstance(details, dict):
         return None
     if event_type == "ACCOUNT_HOLDINGS_UPDATED":
@@ -151,7 +154,7 @@ def store_event(db: Session, payload: dict[str, Any]) -> WebhookOutcome:
     if user is None:
         return WebhookOutcome(False, "unknown user", event_type=event_type)
 
-    summary = summarize_details(event_type, payload.get("details"))
+    summary = summarize_details(event_type, payload.get("details"), payload.get("connectionAttemptedResult"))
     event = WebhookEvent(
         webhook_id=payload["webhookId"],
         user_id=user.id,
