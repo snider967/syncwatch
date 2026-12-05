@@ -66,9 +66,9 @@ def login(request: Request, db: Session = Depends(get_db)) -> Response:
         url = oauth_service.oauth_client.authorization_url(
             state=attempt.state, code_challenge=pkce.challenge, nonce=attempt.nonce
         )
-    except Exception:
+    except oauth_service.OAuthError:  # discovery outages arrive as TransientOAuthError
         db.rollback()
-        log.exception("could not build authorization URL")
+        log.warning("could not build authorization URL: SnapTrade discovery unavailable")
         return error_page(request, viewer, "SnapTrade unavailable", "Couldn't reach SnapTrade. Try again.", 502)
     db.add(attempt)
     db.commit()
