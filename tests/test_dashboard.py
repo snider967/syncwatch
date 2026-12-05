@@ -1,0 +1,178 @@
+"""Dashboard, refresh, disconnect, headers and health check, end to end with mocks."""
+
+from datetime import timedelta
+
+import respx
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+
+from app.db import SessionLocal
+from app.models import (
+    AccountSnapshot,
+    ConnectionSnapshot,
+    OAuthToken,
+    User,
+    WebhookEvent,
+    WebSession,
+    utcnow,
+)
+from tests.conftest import API, REVOKE_URL, Signer, sample_account, sample_connection, sign_in
+
+
+def recent(hours: float) -> str:
+    return (utcnow() - timedelta(hours=hours)).isoformat()
+
+
+def csrf(client: TestClient) -> str:
+    page = client.get("/settings").text
+    return page.split('name="csrf_token" value="')[1].split('"')[0]
+
+
+def mock_data(router: respx.MockRouter, connections: list[dict], accounts: list[dict]) -> None:
+    router.get(f"{API}/authorizations").respond(json=connections)
+    router.get(f"{API}/accounts/all").respond(json={"results": accounts})
+
+
+def test_landing_page_offers_sign_in(client: TestClient) -> None:
+    resp = client.get("/")
+    assert resp.status_code == 200 and "Sign in with SnapTrade" in resp.text
+
+
+def test_dashboard_requires_sign_in(client: TestClient) -> None:
+    assert client.get("/dashboard").headers["location"] == "/"
+
+
+def test_dashboard_shows_each_status(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(
+        snaptrade,
+        [
+            sample_connection(id="c-ok", brokerage={"display_name": "Healthy Broker"}),
+            sample_connection(id="c-stale", brokerage={"display_name": "Stale Broker"}),
+            sample_connection(id="c-bad", brokerage={"display_name": "Broken Broker"}, disabled=True),
+        ],
+        [
+            sample_account(recent(2), id="a1", connection_id="c-ok"),
+            sample_account(recent(72), id="a2", connection_id="c-stale"),
+            sample_account(recent(2), id="a3", connection_id="c-bad"),
+        ],
+    )
+    sign_in(client, snaptrade, signer)
+    page = client.get("/dashboard").text
+    # Broken first, then stale, then healthy.
+    assert page.index("Broken Broker") < page.index("Stale Broker") < page.index("Healthy Broker")
+    assert "badge broken" in page and "badge stale" in page and "badge healthy" in page
+    assert "Reconnect Broken Broker" in page
+    assert "****8443" in page
+
+
+def test_empty_state(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    assert "No connections yet" in client.get("/dashboard").text
+
+
+def test_api_401_triggers_one_refresh(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    # Now the API starts rejecting the old token; refresh hands out a new one.
+    snaptrade.get(f"{API}/authorizations").mock(
+        side_effect=lambda req: respx.MockResponse(
+            status_code=401 if req.headers["authorization"] == "Bearer access-1" else 200, json=[]
+        )
+    )
+    from tests.conftest import TOKEN_URL
+
+    snaptrade.post(TOKEN_URL).respond(
+        json={"access_token": "access-2", "refresh_token": "refresh-2", "expires_in": 600}
+    )
+    resp = client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
+    assert resp.headers["location"] == "/dashboard?notice=refreshed"
+
+
+def test_refresh_requires_csrf(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    assert client.post("/dashboard/refresh", data={"csrf_token": "nope"}).status_code == 403
+
+
+def test_refresh_has_cooldown(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    token = csrf(client)
+    assert client.post("/dashboard/refresh", data={"csrf_token": token}).headers["location"].endswith("refreshed")
+    assert client.post("/dashboard/refresh", data={"csrf_token": token}).headers["location"].endswith("cooldown")
+
+
+def test_expired_authorization_signs_user_out(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        row = db.scalars(select(OAuthToken)).one()
+        row.expires_at = utcnow() - timedelta(minutes=5)
+        db.commit()
+    from tests.conftest import TOKEN_URL
+
+    snaptrade.post(TOKEN_URL).respond(json={"error": "invalid_grant"}, status_code=400)
+    resp = client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
+    assert resp.status_code == 401 and "sign in again" in resp.text.lower()
+
+
+def test_disconnect_revokes_then_deletes_everything(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+        db.add(WebhookEvent(webhook_id="w", user_id=uid, event_type="CONNECTION_FIXED", event_timestamp=utcnow()))
+        db.commit()
+    revoke = snaptrade.post(REVOKE_URL).respond(status_code=200)
+
+    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client)})
+    assert resp.status_code == 200 and "confirmed" in resp.text
+    body = revoke.calls.last.request.content
+    assert b"token=refresh-1" in body and b"token_type_hint=refresh_token" in body
+    with SessionLocal() as db:
+        for model in (User, OAuthToken, ConnectionSnapshot, AccountSnapshot, WebhookEvent, WebSession):
+            assert db.scalar(select(func.count()).select_from(model)) == 0, model.__name__
+
+
+def test_failed_revocation_keeps_data_and_says_so(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+    sign_in(client, snaptrade, signer)
+    snaptrade.post(REVOKE_URL).respond(status_code=503)
+    resp = client.post("/settings/disconnect", data={"csrf_token": csrf(client)})
+    assert resp.status_code == 502 and "still active" in resp.text
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(User)) == 1
+        assert db.scalar(select(func.count()).select_from(OAuthToken)) == 1
+
+
+def test_disconnect_requires_csrf(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    assert client.post("/settings/disconnect", data={"csrf_token": "x"}).status_code == 403
+
+
+def test_security_headers(client: TestClient) -> None:
+    resp = client.get("/")
+    assert "frame-ancestors 'none'" in resp.headers["content-security-policy"]
+    assert resp.headers["x-content-type-options"] == "nosniff"
+    assert resp.headers["referrer-policy"] == "no-referrer"
+
+
+def test_session_cookie_is_httponly_and_lax(client: TestClient, snaptrade: respx.MockRouter) -> None:
+    resp = client.get("/auth/login")
+    cookie = resp.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie
+
+
+def test_healthz(client: TestClient) -> None:
+    assert client.get("/healthz").json() == {"status": "ok"}
+
+
+def test_unknown_page_is_friendly_404(client: TestClient) -> None:
+    resp = client.get("/nope")
+    assert resp.status_code == 404 and "Page not found" in resp.text
