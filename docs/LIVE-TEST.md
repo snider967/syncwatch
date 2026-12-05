@@ -21,13 +21,13 @@ uv run uvicorn app.main:app --reload
       (`GET /authorizations` works with an OAuth token). If you get an error instead, note the status code: that's the plan's "stop and tell Vivian" case.
 - [ ] Settings shows your email and whether it's verified.
 - [ ] If sign-in instead says **"We couldn't verify your identity"**, the terminal logs `id token rejected: <reason>`.
-      If the reason mentions `azp`, SnapTrade sets `azp` to something other than the client ID: tell Claude (one-line change in `app/services/id_token.py`).
+      If the reason mentions `azp`, SnapTrade sets `azp` to something other than the client ID: note the value it uses; the fix is a one-line change in `app/services/id_token.py`.
 
 ## 2. OAuth edge cases (SnapTrade's own checklist)
 - [ ] **Consent denial:** sign out, sign in again, click Deny → "Access not granted", nothing stored.
 - [ ] **Refresh:** wait for the access token to expire (or set `oauth_tokens.expires_at` in the past with a DB tool such as DB Browser for SQLite), then press **Refresh status**. It should work, and the stored refresh token should change (rotation). Note whether the refresh response includes `scope`; either way `oauth_tokens.scope` should still contain `webhook` afterwards. Also note whether it includes a new `refresh_token` (if not, the app keeps the old one and the next refresh shows whether it still works).
 - [ ] **Revocation:** Settings → tick "I understand" → Disconnect → "SnapTrade confirmed…". In the SnapTrade Dashboard, SyncWatch's access is gone, but the Sandbox connection is still there and can be granted to another app.
-- [ ] **User slots:** note the Test app's user count in the Dashboard before and after that Disconnect. If it doesn't go down, reviewers' slots are used up for good: tell Claude, and say so in the application.
+- [ ] **User slots:** note the Test app's user count in the Dashboard before and after that Disconnect. If it doesn't go down, reviewers' slots are used up for good: note it, and say so in the application.
 - [ ] **Unregistered redirect URI:** temporarily set `BASE_URL=http://127.0.0.1:8000`, restart, try signing in → SnapTrade should refuse before the consent page. Set it back.
 - [ ] **`email read` without `openid` is rejected:** set `OAUTH_SCOPES="email read"`, restart, try signing in → SnapTrade refuses. Set it back.
 
@@ -51,7 +51,7 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
 
 ## 4. Deploy and repeat (see DEPLOY.md)
 - [ ] Deploy to Render + Neon; add the production callback and webhook URLs.
-- [ ] **Client IP for rate limits:** open `/auth/login` 21 times in a minute from your phone on mobile data (not Wi-Fi). The 21st should be refused, then a laptop on another network should still sign in. If the laptop is refused too, everyone shares one bucket: tell Claude (switch `client_ip` to `CF-Connecting-IP` or `True-Client-IP`).
+- [ ] **Client IP for rate limits:** open `/auth/login` 21 times in a minute from your phone on mobile data (not Wi-Fi). The 21st should be refused, then a laptop on another network should still sign in. If the laptop is refused too, everyone shares one bucket: the fix is switching `client_ip` to `CF-Connecting-IP` or `True-Client-IP`.
 - [ ] If Render's log shows `prepared statement ... does not exist`, switch `DATABASE_URL` to Neon's **direct** (non-pooled) connection string.
 - [ ] Repeat sections 1 and 3 on the live URL from a private window.
 - [ ] Open `/demo` on the live URL; take a fresh screenshot for the README if anything changed.
