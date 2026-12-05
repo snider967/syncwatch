@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.db import SessionLocal
 from app.observability import request_logging_middleware, validate_settings
 from app.routes import auth, dashboard, webhooks
-from app.security import security_headers_middleware
+from app.security import apply_security_headers, security_headers_middleware
 from app.web import Viewer, error_page, get_viewer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -86,17 +86,20 @@ def create_app() -> FastAPI:
         )
 
     @app.exception_handler(Exception)
-    async def unexpected_error(request: Request, exc: Exception) -> HTMLResponse | JSONResponse:
+    async def unexpected_error(request: Request, exc: Exception) -> Response:
         # The traceback is logged by the request middleware; the user gets a calm page, not a stack trace.
+        # Starlette runs this handler outside every middleware, so add the security headers here.
         if request.url.path.startswith("/webhooks"):
-            return JSONResponse({"ok": False}, status_code=500)  # non-2xx: SnapTrade will retry
-        return error_page(
+            # non-2xx: SnapTrade will retry
+            return apply_security_headers(request, JSONResponse({"ok": False}, status_code=500))
+        page = error_page(
             request,
             _viewer_or_anonymous(request),
             "Something went wrong",
             "SyncWatch hit an unexpected error. It has been logged. Please try again in a moment.",
             500,
         )
+        return apply_security_headers(request, page)
 
     return app
 

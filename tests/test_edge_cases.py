@@ -567,6 +567,9 @@ def test_unexpected_error_shows_a_friendly_page(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(dash, "build_demo", boom)
     resp = TestClient(asgi_app, raise_server_exceptions=False).get("/demo")
     assert resp.status_code == 500 and "unexpected error" in resp.text and "Traceback" not in resp.text
+    # The 500 handler runs outside the middleware stack; headers must still be there.
+    assert "frame-ancestors 'none'" in resp.headers["content-security-policy"]
+    assert resp.headers["cache-control"] == "no-store"
 
 
 def test_unexpected_webhook_error_is_a_plain_500_so_snaptrade_retries(monkeypatch: pytest.MonkeyPatch) -> None:

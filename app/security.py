@@ -223,10 +223,8 @@ CSP = (
 )
 
 
-async def security_headers_middleware(
-    request: Request, call_next: Callable[[Request], Awaitable[Response]]
-) -> Response:
-    response = await call_next(request)
+def apply_security_headers(request: Request, response: Response) -> Response:
+    """Shared by the middleware and the 500 handler (which Starlette runs outside all middleware)."""
     response.headers.setdefault("Content-Security-Policy", CSP)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -245,3 +243,9 @@ async def security_headers_middleware(
         # Pages can show account data and carry CSRF tokens: never store them in shared caches.
         response.headers.setdefault("Cache-Control", "no-store")
     return response
+
+
+async def security_headers_middleware(
+    request: Request, call_next: Callable[[Request], Awaitable[Response]]
+) -> Response:
+    return apply_security_headers(request, await call_next(request))
