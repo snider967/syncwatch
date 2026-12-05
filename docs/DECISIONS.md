@@ -206,7 +206,7 @@ SnapTrade's discovery document advertises `authorization_response_iss_parameter_
 
 ## D-027 — Local tooling and private notes stay out of the repo
 - Editor and tooling configuration (`.claude/`) and personal working notes (`vault/`) are git-ignored. The repo holds only what a reader needs: the app, its tests, and the docs in `docs/`.
-- Some early commits still contain those folders. The history is left as it is rather than rewritten: SnapTrade explicitly allows AI tools, and a force-push can't remove the copies GitHub keeps for pull requests anyway.
+- Early commits that contained the private notes were rewritten to drop them (2026-12-05). Commit messages were left unchanged.
 
 ## D-028 — Fail safe on outages and bad data
 A line-by-line review found several ways a SnapTrade outage, a configuration change or unexpected
