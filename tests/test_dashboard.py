@@ -529,3 +529,47 @@ def test_overlapping_syncs_for_one_user_do_not_collide(
     with SessionLocal() as db:
         assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 1
         assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 1
+
+
+def test_disconnect_during_a_sync_write_leaves_nothing_behind(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The disconnect lands after the sync checked the user still exists but before it commits.
+    # Before: on Postgres the sync's insert hit a foreign-key error; on SQLite it left orphan rows.
+    import threading
+
+    from app.services import sync as sync_service
+
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    token = csrf(client)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+    mock_data(snaptrade, [sample_connection()], [sample_account(recent(2))])
+    snaptrade.post(REVOKE_URL).respond(status_code=200)
+
+    statuses: list[int] = []
+
+    def disconnect() -> None:
+        statuses.append(client.post("/settings/disconnect", data={"csrf_token": token, "confirm": "yes"}).status_code)
+
+    real_get_settings = sync_service.get_settings
+    started: list[threading.Thread] = []
+
+    def get_settings_then_disconnect():  # type: ignore[no-untyped-def]
+        if not started:
+            t = threading.Thread(target=disconnect)
+            started.append(t)
+            t.start()
+            t.join(timeout=1)  # without the lock, the disconnect finishes here
+        return real_get_settings()
+
+    monkeypatch.setattr(sync_service, "get_settings", get_settings_then_disconnect)
+    with SessionLocal() as db:
+        sync_service.refresh_user_snapshots(db, uid)
+    started[0].join(timeout=10)
+    assert statuses == [200]
+    with SessionLocal() as db:
+        assert db.get(User, uid) is None
+        assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0
+        assert db.scalar(select(func.count()).select_from(AccountSnapshot)) == 0

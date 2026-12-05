@@ -27,6 +27,8 @@ def delete_user_data(db: Session, user: User) -> None:
     """Remove everything SyncWatch stores about this user (caller commits). SQLite doesn't
     enforce FK cascades by default, so each table is cleared explicitly."""
     uid = user.id
+    # Lock the user row first (Postgres), the same order a sync uses, so the two can't deadlock.
+    db.execute(select(User.id).where(User.id == uid).with_for_update())
     session_hashes = list(db.scalars(select(WebSession.id_hash).where(WebSession.user_id == uid)))
     if session_hashes:
         db.execute(delete(AuthAttempt).where(AuthAttempt.web_session_hash.in_(session_hashes)))

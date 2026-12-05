@@ -35,7 +35,8 @@ _sync_locks: dict[int, threading.Lock] = {}
 _sync_locks_guard = threading.Lock()
 
 
-def _sync_lock(user_id: int) -> threading.Lock:
+def sync_lock(user_id: int) -> threading.Lock:
+    """Also held by disconnect while it deletes, so a sync can't write rows for a deleted user."""
     with _sync_locks_guard:
         return _sync_locks.setdefault(user_id, threading.Lock())
 
@@ -53,7 +54,7 @@ def refresh_user_snapshots(
     connections = call_with_token(db, user_id, api.list_connections)
     accounts = call_with_token(db, user_id, api.list_accounts)
     # Only the write is serialized: an overlapping sync never waits on SnapTrade's answers.
-    with _sync_lock(user_id):
+    with sync_lock(user_id):
         newly_disabled = _store(db, user_id, connections, accounts)
 
     if newly_disabled:
@@ -69,8 +70,9 @@ def _store(db: Session, user_id: int, connections: list[Connection], accounts: l
     now = utcnow()
 
     # An explicit SELECT, not db.get(): get() can answer from the session's identity map, which
-    # wouldn't notice a disconnect committed by another request in the meantime.
-    user = db.scalar(select(User).where(User.id == user_id))
+    # wouldn't notice a disconnect committed by another request in the meantime. FOR UPDATE (Postgres)
+    # holds off a disconnect or another sync on any instance until this write commits.
+    user = db.scalar(select(User).where(User.id == user_id).with_for_update())
     if user is None:
         # The user disconnected while we were talking to SnapTrade (e.g. a background re-sync
         # after a webhook). Don't recreate data for someone who asked us to delete it.

@@ -224,8 +224,9 @@ def disconnect(
                         "was deleted. Please try again, or revoke SyncWatch in the SnapTrade Dashboard."
                     ),
                 )
-        delete_user_data(db, user)
-        db.commit()
+        with sync_service.sync_lock(user.id):  # never mid-way through a sync's write
+            delete_user_data(db, user)
+            db.commit()
 
     response = render(request, "disconnected.html", Viewer(None, None), revoked=refresh_token is not None)
     clear_session_cookie(response)
