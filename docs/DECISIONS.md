@@ -292,4 +292,5 @@ in the middle of SnapTrade's review. It would also make Render restart a healthy
 database outage, which can't help.
 - `/healthz`: liveness only (GET/HEAD, version). Render's health check and the uptime monitor (D-020) use it.
 - `/healthz/db`: also checks the database; for a manual check after a deploy.
+- Idle pooled connections don't keep Neon awake (only open transactions do, per Neon's compute-lifecycle docs); `pool_pre_ping` reconnects after a suspend.
 - Neon now wakes only for real traffic. Check the CU-hours used in Neon's console a week after deploying (QUESTIONS B12).

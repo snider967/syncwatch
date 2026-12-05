@@ -27,6 +27,7 @@ uv run uvicorn app.main:app --reload
 - [ ] **Consent denial:** sign out, sign in again, click Deny → "Access not granted", nothing stored.
 - [ ] **Refresh:** wait for the access token to expire (or set `oauth_tokens.expires_at` in the past with a DB tool such as DB Browser for SQLite), then press **Refresh status**. It should work, and the stored refresh token should change (rotation). Note whether the refresh response includes `scope`; either way `oauth_tokens.scope` should still contain `webhook` afterwards. Also note whether it includes a new `refresh_token` (if not, the app keeps the old one and the next refresh shows whether it still works).
 - [ ] **Revocation:** Settings → tick "I understand" → Disconnect → "SnapTrade confirmed…". In the SnapTrade Dashboard, SyncWatch's access is gone, but the Sandbox connection is still there and can be granted to another app.
+- [ ] **User slots:** note the Test app's user count in the Dashboard before and after that Disconnect. If it doesn't go down, reviewers' slots are used up for good: tell Claude, and say so in the application.
 - [ ] **Unregistered redirect URI:** temporarily set `BASE_URL=http://127.0.0.1:8000`, restart, try signing in → SnapTrade should refuse before the consent page. Set it back.
 - [ ] **`email read` without `openid` is rejected:** set `OAUTH_SCOPES="email read"`, restart, try signing in → SnapTrade refuses. Set it back.
 
