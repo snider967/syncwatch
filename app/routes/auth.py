@@ -168,9 +168,10 @@ def callback(request: Request, db: Session = Depends(get_db)) -> Response:
     try:
         sync_service.refresh_user_snapshots(db, user.id)
     except Exception:
-        # Signed in fine; the dashboard will show a retry message.
+        # Signed in fine; the dashboard shows a retry message (without retrying straight away).
         db.rollback()
         log.exception("initial snapshot refresh failed")
+        sync_service.note_auto_refresh_failed(user.id)
 
     response = RedirectResponse("/dashboard", status_code=303)
     set_session_cookie(response, cookie)

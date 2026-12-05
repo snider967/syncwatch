@@ -102,6 +102,9 @@ def fresh_state() -> Iterator[None]:
     from app.routes.webhooks import resync_limiter
 
     resync_limiter.reset()
+    from app.services.sync import reset_auto_refresh_backoff
+
+    reset_auto_refresh_backoff()
     return
 
 

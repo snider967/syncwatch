@@ -1,8 +1,9 @@
 """Pull the user's connections + accounts from SnapTrade and store them as snapshots,
 and assemble the dashboard view from snapshots + webhook events."""
 
+import threading
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -16,6 +17,13 @@ from app.services.timeline import TimelineEntry, daily_history, describe, outage
 from app.services.tokens import call_with_token
 
 CONNECTION_STATE_EVENTS = ("CONNECTION_BROKEN", "CONNECTION_FIXED")
+
+# After a failed page-load sync, show the saved snapshot for a while instead of retrying on every
+# load: when SnapTrade is down or slow, each retry can take up to ~40 s of timeouts. Process-local
+# (one instance on Render's free tier); a restart just allows one early retry.
+AUTO_REFRESH_BACKOFF = timedelta(minutes=2)
+_failed_auto_refresh: dict[int, datetime] = {}
+_failed_lock = threading.Lock()
 
 
 AlertScheduler = Callable[[int, list[str]], None]
@@ -89,6 +97,8 @@ def refresh_user_snapshots(
     for gone in (*existing_conns.values(), *existing_accts.values()):
         db.delete(gone)
     user.last_synced_at = now
+    with _failed_lock:
+        _failed_auto_refresh.pop(user_id, None)
     # Retention: the outage history needs 30 days; keep 90 and drop the rest.
     cutoff = now - timedelta(days=get_settings().event_retention_days)
     db.execute(delete(WebhookEvent).where(WebhookEvent.user_id == user_id, WebhookEvent.event_timestamp < cutoff))
@@ -100,6 +110,26 @@ def refresh_user_snapshots(
         else:
             for connection_id in newly_disabled:
                 alerts.maybe_alert_broken(db, user_id, connection_id)
+
+
+def note_auto_refresh_failed(user_id: int) -> None:
+    now = utcnow()
+    with _failed_lock:
+        for uid in [u for u, t in _failed_auto_refresh.items() if now - t >= AUTO_REFRESH_BACKOFF]:
+            del _failed_auto_refresh[uid]
+        _failed_auto_refresh[user_id] = now
+
+
+def auto_refresh_backing_off(user_id: int) -> bool:
+    """True for a short while after this user's page-load sync failed."""
+    with _failed_lock:
+        failed_at = _failed_auto_refresh.get(user_id)
+    return failed_at is not None and utcnow() - failed_at < AUTO_REFRESH_BACKOFF
+
+
+def reset_auto_refresh_backoff() -> None:
+    with _failed_lock:
+        _failed_auto_refresh.clear()
 
 
 def needs_auto_refresh(user: User, max_age_minutes: int) -> bool:

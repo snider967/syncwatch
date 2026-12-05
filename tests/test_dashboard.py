@@ -447,3 +447,38 @@ def test_support_details_are_copyable_and_contain_no_full_numbers(client: TestCl
     assert "Details for a support ticket" in page
     assert "Connection ID: demo-northstar" in page and "Status: broken (disabled" in page
     assert "****3388" in page and "UTC" in page
+
+
+def test_failed_page_load_sync_backs_off_instead_of_retrying_every_load(
+    client: TestClient, snaptrade: respx.MockRouter, signer: Signer
+) -> None:
+    # SnapTrade down: each attempt can cost ~40 s of timeouts, so don't repeat it on every page load.
+    from app.services import sync as sync_service
+
+    down = snaptrade.get(f"{API}/authorizations").respond(status_code=503)
+    snaptrade.get(f"{API}/accounts/all").respond(json={"results": []})
+    sign_in(client, snaptrade, signer)  # the sign-in sync fails
+    calls = down.call_count
+    first = client.get("/dashboard").text
+    second = client.get("/dashboard").text
+    assert "load your connections from SnapTrade" in first and "load your connections from SnapTrade" in second
+    assert down.call_count == calls  # neither load waited on SnapTrade again
+
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+    sync_service._failed_auto_refresh[uid] = utcnow() - sync_service.AUTO_REFRESH_BACKOFF
+    client.get("/dashboard")
+    assert down.call_count == calls + 1  # after the back-off, it tries again
+
+
+def test_successful_sync_clears_the_back_off(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
+    from app.services import sync as sync_service
+
+    mock_data(snaptrade, [], [])
+    sign_in(client, snaptrade, signer)
+    with SessionLocal() as db:
+        uid = db.scalars(select(User.id)).one()
+    sync_service.note_auto_refresh_failed(uid)
+    assert sync_service.auto_refresh_backing_off(uid)
+    client.post("/dashboard/refresh", data={"csrf_token": csrf(client)})
+    assert not sync_service.auto_refresh_backing_off(uid)

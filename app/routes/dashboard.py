@@ -63,14 +63,21 @@ def dashboard(request: Request, background: BackgroundTasks, db: Session = Depen
     if viewer.user is None:
         return RedirectResponse("/", status_code=303)
     load_error = None
-    if sync_service.needs_auto_refresh(viewer.user, get_settings().auto_refresh_minutes):
+    unreachable = "Couldn't load your connections from SnapTrade just now. Try “Refresh status” in a minute."
+    if not sync_service.needs_auto_refresh(viewer.user, get_settings().auto_refresh_minutes):
+        pass
+    elif sync_service.auto_refresh_backing_off(viewer.user.id):
+        # A sync failed moments ago: show what we have rather than wait on SnapTrade again.
+        load_error = unreachable
+    else:
         try:
             sync_service.refresh_user_snapshots(db, viewer.user.id, schedule_alerts=_after_response(background))
         except ReauthRequired:
             return _signed_out(request, db, viewer)
         except (SnapTradeApiError, ApiUnauthorized, OAuthError):
             db.rollback()
-            load_error = "Couldn't load your connections from SnapTrade just now. Try “Refresh status” in a minute."
+            sync_service.note_auto_refresh_failed(viewer.user.id)
+            load_error = unreachable
     connections = sync_service.build_dashboard(db, viewer.user.id)
     return render(
         request,
