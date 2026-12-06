@@ -5,7 +5,7 @@ brokerage connections, whether it's **Healthy**, **Stale** or **Broken**, when i
 what to do about it. SnapTrade notifies SyncWatch when something breaks or gets fixed, and every
 event lands on a timeline.
 
-> Live app: _coming soon (Render)_ · Built by Vivian Snider as a SnapTrade Product Engineer application.
+> Live app: **[syncwatch-crac.onrender.com](https://syncwatch-crac.onrender.com)** ([demo, no sign-in](https://syncwatch-crac.onrender.com/demo)) · Built by Vivian Snider as a SnapTrade Product Engineer application.
 
 <p>
   <img src="docs/images/demo-dashboard.jpg" alt="SyncWatch dashboard on desktop (demo page, fictional brokerages)" width="66%">

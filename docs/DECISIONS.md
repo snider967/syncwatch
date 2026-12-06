@@ -9,13 +9,13 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 | D-002 | Private GitHub repo (plan said public) | **Open**: go public before applying? |
 | D-003 | Synchronous FastAPI routes, SQLAlchemy and httpx | Made |
 | D-004 | Call SnapTrade with httpx, not the SnapTrade SDK | Made |
-| D-005 | Connection status *is* readable with an OAuth token | Verified in SDK; confirm live |
-| D-006 | Render free web service + Neon Postgres, Ohio region | Made (from plan) |
+| D-005 | Connection status *is* readable with an OAuth token | Made; confirmed live |
+| D-006 | Render free web service + Neon Postgres, Ohio region | Made; deployed |
 | D-007 | How sync freshness is read from `/accounts/all` | Made (plan corrected) |
 | D-008 | Health rules (48h stale, 24h grace, oldest sync in header) | Made |
 | D-009 | "Refresh status" only re-reads; never calls the billed refresh endpoint | Made |
 | D-010 | Server-side sessions with hashed IDs | Made |
-| D-011 | Webhook verification and a 4-hour replay window | Made; signature format verify live |
+| D-011 | Webhook verification and a 4-hour replay window | Made; key confirmed live, body format open |
 | D-012 | Token storage, expiry and refresh coordination | Made |
 | D-013 | ID-token verification with PyJWT (+ `azp` rule) | Made |
 | D-014 | Check the `iss` callback parameter (RFC 9207) | Made |
@@ -78,13 +78,14 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 ## D-005 — Connection status is readable with an OAuth token
 - **What:** The dashboard reads `GET /authorizations` (connections: `disabled`, `disabled_date`, brokerage) and `GET /accounts/all` (accounts with `sync_status`).
 - **Evidence:** The OAuth guide says that after sign-in apps can "use the supported read and connection endpoints to list the user's connections". The SDK's generated code for both operations lists `"oauth"` among their auth modes (`snaptrade_client/paths/authorizations/get.py`, `_auth_modes`). Both paths answer 401 (not 404) unauthenticated at `https://api.snaptrade.com`.
-- **Still to do:** Confirm with a real token in the first live test (`docs/LIVE-TEST.md` §1). If `/authorizations` were refused, the fallback is health from account sync times + webhooks only.
+- **Confirmed (2026-12-06):** with a real OAuth token, both `/authorizations` and `/accounts/all` returned the Sandbox connection and its accounts, locally and on the deployed app.
 
 ## D-006 — Render free web service + Neon Postgres
 - **What:** `render.yaml` defines one free Python web service in the **Ohio** region, with a `/healthz` health check. The database is Neon's free Postgres (choose AWS **us-east-2 (Ohio)** when creating it so the app and DB are close).
 - **Why (from the plan):** Render's free Postgres is deleted 30 days after creation, and the application may be reviewed later than that. The filesystem is ephemeral, so no SQLite in production.
 - **Migrations:** Free instances can't run Render's pre-deploy command, so the start command runs `alembic upgrade head` before starting uvicorn. It's idempotent, so running it on every start is safe.
 - **Proxy:** uvicorn runs with `--proxy-headers` so it knows requests arrived over HTTPS.
+- **Deployed (2026-12-06):** Render's URL got a suffix (`syncwatch-crac.onrender.com`), so `BASE_URL` was set after the first deploy, as DEPLOY.md describes. Migrations run through Neon's pooled connection without prepared-statement errors (Neon runs Postgres 18; CI uses 17).
 
 ## D-007 — How freshness is read from `/accounts/all` (plan corrected)
 - **What the plan assumed:** `sync_status.holdings.last_successful_sync` and `holdings.initial_sync_completed`.
@@ -122,6 +123,7 @@ Implemented as pure functions in `app/services/health.py`, so they can be unit-t
 - **Unknown users and untracked event types** return 200 and store nothing. A non-2xx response would make SnapTrade retry something that can never succeed.
 - **Privacy:** raw `details` are never stored. Only the names of the holdings parts that failed are kept (for example `{"failed": ["positions"]}`); a test proves an account number inside an error message isn't stored.
 - **Replay window: 4 hours** (`WEBHOOK_MAX_AGE_SECONDS`). Started at SnapTrade's sample value of 300 seconds; changed in the second session. SnapTrade retries a failed delivery starting 30 minutes later, then exponentially, 3 times. If retries keep the original `eventTimestamp` (unconfirmed), a 300-second window rejects every one of them. Widening is safe here because (1) `webhookId` is unique, so a delivery we stored can't be replayed, and (2) the health rules only let a webhook override the snapshot if it's *newer* than our last check, so a late or replayed old event can't flip a status (tested). Another public SnapTrade integration reached the same conclusion and chose 24 hours. Events more than 60 seconds in the future are still rejected.
+- **Live (2026-12-06):** the SnapTrade Dashboard's test webhook (oauth_v1 format) was accepted by the deployed app, which confirms the consumer key and base64. A compact test body can't tell canonical JSON from raw bytes, so both variants stay until a real event decides it.
 - **Research:** a production open-source integration (Cobalt) verifies with the same sorted-key canonical JSON, which supports the main path. `scripts/check_webhook_signature.py` settles it from one captured real delivery (see docs/LIVE-TEST.md).
 - **Fast acknowledgement:** the event is stored, the response is sent, and the API re-read runs as a background task, throttled to twice a minute per user.
 

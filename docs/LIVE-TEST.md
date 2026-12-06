@@ -57,4 +57,20 @@ cloudflared tunnel --url http://localhost:8000     # or: ngrok http 8000
 - [ ] Open `/demo` on the live URL; take a fresh screenshot for the README if anything changed.
 
 ## 5. Write down what happened
-- [ ] Write a short note: what worked first time, what didn't, what you changed. This is your best deep-dive material ("what was hardest?").
+- [x] Write a short note: what worked first time, what didn't, what you changed. This is your best deep-dive material ("what was hardest?").
+
+### Results, 2026-12-06
+Worked first time, with no code changes:
+- Sign-in, ID-token checks (`azp` included) and the dashboard, locally and on Render. `/authorizations` accepts an OAuth token (D-005).
+- Token refresh rotates both the access and refresh tokens and keeps the `webhook` scope. Access tokens last about 10 hours.
+- Revoking access in SnapTrade, then pressing Refresh status, gets `invalid_grant` and asks the user to sign in again.
+- Consent denial shows "Access not granted". SnapTrade refuses an unregistered callback and a scope list without `openid`.
+- Disconnect is confirmed by SnapTrade and deletes the local data.
+- Neon's pooled connection runs migrations and the app without prepared-statement errors.
+- The Dashboard's test webhook (oauth_v1) reached the deployed app and passed the signature check.
+
+Still open:
+- A real event for a signed-in user, to confirm `userId` matches the ID token's `sub` and which body variant is signed (§3). The personal Dashboard has no refresh button, and the app never calls the billed refresh endpoint (D-009), so this waits for SnapTrade's daily sync.
+- The Test app's user-slot count isn't shown in the Dashboard, so it's unknown whether Disconnect frees a slot.
+- Client IP behind Render's proxy (§4).
+- A broken connection (§3, last items).

@@ -3,6 +3,11 @@
 How SyncWatch got here, grouped by what changed and why. Commit-level detail is in `git log`;
 the reasoning behind each choice is in [docs/DECISIONS.md](docs/DECISIONS.md).
 
+## Live test and deploy (2026-12-06)
+- Deployed to Render with Neon Postgres: [syncwatch-crac.onrender.com](https://syncwatch-crac.onrender.com).
+- First run against real SnapTrade: sign-in, connection status, token refresh and rotation, revocation, consent denial and Disconnect all worked with no code changes. Results are in [docs/LIVE-TEST.md](docs/LIVE-TEST.md) §5.
+- SnapTrade's test webhook passed the signature check on the deployed app.
+
 ## Unreleased — second review pass (2026-12-05)
 Another round of review, fix and verify; every fix has a test that failed on the old code (on Postgres where it matters).
 
