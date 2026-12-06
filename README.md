@@ -112,7 +112,7 @@ All of these are covered by tests: [tests/](tests/) has over 290 tests with 96% 
 uv sync
 cp .env.example .env          # fill in SnapTrade values and generate the two keys
 uv run alembic upgrade head
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-access-log
 # open http://localhost:8000  (register http://localhost:8000/auth/callback in the SnapTrade Dashboard)
 ```
 

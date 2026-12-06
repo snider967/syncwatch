@@ -13,7 +13,7 @@ first live run into concrete steps, in order. Tick each box and write down anyth
 ```bash
 # put SNAPTRADE_CLIENT_ID / SNAPTRADE_CLIENT_SECRET / SNAPTRADE_CONSUMER_KEY in .env
 rm -f syncwatch.db && uv run alembic upgrade head
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --reload --no-access-log
 ```
 - [ ] Open http://localhost:8000 → **Sign in with SnapTrade**.
 - [ ] The consent page lists exactly: sign-in (openid), email, read access, webhooks. No trading.
