@@ -444,13 +444,6 @@ def test_mid_sync_disconnect_is_noticed_even_when_user_already_loaded(
         assert db.scalar(select(func.count()).select_from(ConnectionSnapshot)) == 0
 
 
-def test_support_details_are_copyable_and_contain_no_full_numbers(client: TestClient) -> None:
-    page = client.get("/demo").text
-    assert "Details for a support ticket" in page
-    assert "Connection ID: demo-northstar" in page and "Status: broken (disabled" in page
-    assert "****3388" in page and "UTC" in page
-
-
 def test_failed_page_load_sync_backs_off_instead_of_retrying_every_load(
     client: TestClient, snaptrade: respx.MockRouter, signer: Signer
 ) -> None:

@@ -41,7 +41,7 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 | D-034 | Operational edges: HEAD support, friendly 500s, random test order | Made |
 | D-035 | Webhook events kept for 90 days | Made |
 | D-036 | Abandoned accounts deleted after 30 days | Made |
-| D-037 | Support-ticket details and a 30-day history strip | Made |
+| D-037 | 30-day history strip (support-ticket details cut) | Made |
 | D-038 | Overlapping work on one user, and SnapTrade being slow | Made |
 | D-039 | `/healthz` doesn't touch the database | Made |
 | D-040 | Written threat model, security policy and secret scanning | Made |
@@ -272,8 +272,8 @@ it's been, because SyncWatch keeps monitoring them (webhooks, alerts).
 - **Where:** `app/services/retention.py`, which also now owns `delete_user_data` (shared with Disconnect).
 - Stated on the privacy page.
 
-## D-037 — Support-ticket details and a 30-day history strip
-- **Support details:** each connection card has a collapsed "Details for a support ticket" block: brokerage, connection ID, status, exact UTC times and per-account sync state, selectable in one click. It targets the vague "my balance is wrong" tickets from the problem statement. Only masked account numbers; nothing a support agent couldn't already see.
+## D-037 — 30-day history strip (support-ticket details cut)
+- **Support details (cut 2026-12-15):** I removed them to keep the app focused, as SnapTrade asked; the status, times and fix-it link on each card already answer what a ticket needs. What they were: each connection card had a collapsed "Details for a support ticket" block: brokerage, connection ID, status, exact UTC times and per-account sync state, selectable in one click. It targets the vague "my balance is wrong" tickets from the problem statement. Only masked account numbers; nothing a support agent couldn't already see.
 - **History strip:** 30 cells, one per day, red where the connection was broken at any point that day. Built from the stored BROKEN/FIXED events (the same data as the outage summary), rendered with plain HTML/CSS: no chart library, no JavaScript, and a text alternative ("Last 30 days: 2 days with an outage") for screen readers. An outage with a missed FIXED webhook counts on the day it started only.
 - This was the third stretch goal in my plan ("health history chart"), reduced to what the data honestly supports.
 

@@ -106,9 +106,6 @@ time[title]:hover { text-decoration-color: currentColor; }
 .help dd { margin: 0; }
 @media (max-width: 640px) { .help dl { grid-template-columns: 1fr; } }
 .small-button { padding: .3rem .8rem; font-size: .95rem; }
-.support { margin-top: .75rem; }
-.support summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
-.support pre { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: .6rem .8rem;
   white-space: pre-wrap; font-size: .85rem; margin: .5rem 0 0; user-select: all; }
 .history-strip { display: grid; grid-template-columns: repeat(30, 1fr); gap: 2px; margin: .6rem 0 .1rem; max-width: 420px; }
 .history-strip .day { height: 14px; border-radius: 2px; }
