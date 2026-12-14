@@ -244,6 +244,12 @@ def test_landing_page_links_to_demo(client: TestClient) -> None:
     assert 'href="/demo"' in client.get("/").text
 
 
+@pytest.mark.parametrize("path", ["/", "/demo", "/privacy"])
+def test_every_page_links_to_the_source_code(client: TestClient, path: str) -> None:
+    # The application form takes only the app URL, so the app is how a reviewer finds the code.
+    assert 'href="https://github.com/snider967/syncwatch"' in client.get(path).text
+
+
 def test_missing_webhook_scope_is_explained(client: TestClient, snaptrade: respx.MockRouter, signer: Signer) -> None:
     mock_data(snaptrade, [], [])
     sign_in(client, snaptrade, signer)

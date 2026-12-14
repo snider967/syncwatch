@@ -6,7 +6,7 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 | # | Decision | Status |
 |---|---|---|
 | D-001 | Python 3.13, managed by uv | Made |
-| D-002 | Private GitHub repo (plan said public) | **Open**: go public before applying? |
+| D-002 | Public GitHub repo, linked from every page | Made; public since 2026-12-12 |
 | D-003 | Synchronous FastAPI routes, SQLAlchemy and httpx | Made |
 | D-004 | Call SnapTrade with httpx, not the SnapTrade SDK | Made |
 | D-005 | Connection status *is* readable with an OAuth token | Made; confirmed live |
@@ -54,12 +54,12 @@ Entries marked **Open** still need a manual step (an account, a deploy or a live
 - **Alternatives:** python.org installer + pip/venv (more steps, no lock file); Poetry (slower, another tool).
 - **Tradeoff:** Reviewers need uv to run it locally. The README gives the one-line install.
 
-## D-002 — Private GitHub repo — open
-- **What:** Code lives in the private repo `snider967/syncwatch`, since 2026-12-05. I first planned it as public.
-- **Why:** It stays private until the app is ready to show. SnapTrade's application asks for the **app URL**, not the code, so a private repo doesn't block applying.
-- **Open question:** In the deep dive they may want to read the code. Options: make it public before applying (best for my GitHub profile, and the repo history contains no secrets), or keep it private and add the reviewer as a collaborator when asked.
+## ## D-002 — Public GitHub repo, linked from every page
+- **What:** The code is public at `snider967/syncwatch`, and every page's footer links to it.
+- **Why:** SnapTrade's application form takes only the app URL, so the app is how a reviewer finds the code, the decisions and the tests. The repo was private while I built it (from 2026-12-05) and went public on 2026-12-12, once the history had been checked for secrets (D-027).
+- **Alternative:** Keep it private and add a reviewer as a collaborator when asked. That would hide the code from the first review.
 
-## D-003 — Synchronous routes, SQLAlchemy and httpx
+D-003 — Synchronous routes, SQLAlchemy and httpx
 - **What:** Route handlers are plain `def` functions. FastAPI runs them in a thread pool. DB access is synchronous SQLAlchemy 2; HTTP calls use `httpx.Client`.
 - **Why:** Simpler to read and explain. Async would only help at much higher concurrency than a job-application app will see. It also lets refresh coordination use an ordinary `threading.Lock` (D-012).
 - **Alternatives:** Async SQLAlchemy + `httpx.AsyncClient`.
