@@ -333,7 +333,7 @@ def test_error_page_viewer_lookup_runs_off_the_event_loop(client: TestClient, mo
 def test_log_says_which_signature_variant_matched(
     client: TestClient, caplog: pytest.LogCaptureFixture, variant: str
 ) -> None:
-    # D-011 accepts both until a real delivery shows which one SnapTrade signs (B3).
+    # D-011 accepts both until a real delivery shows which one SnapTrade signs.
     add_user()
     body = json.dumps(payload()).encode()  # ", " separators: never canonical, so only one variant matches
     sig = sign(canonical_json(json.loads(body))) if variant == "canonical" else sign(body)

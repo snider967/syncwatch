@@ -107,7 +107,7 @@ def signature_valid(raw_body: bytes, payload: Any, signature: str | None, consum
         return False
     candidates = {"canonical": _sign(consumer_key, canonical_json(payload)), "raw": _sign(consumer_key, raw_body)}
     # compare_digest takes constant time, so timing doesn't leak how much of the signature matched.
-    # Both are always checked, and the log says which matched, so a real delivery settles B3 (D-011).
+    # Both are always checked and the log says which matched, so a real delivery shows which one SnapTrade signs.
     matched = [name for name, c in candidates.items() if constant_time_equals(c, signature.strip())]
     if matched:
         log.info("signature matched: %s", "+".join(matched))
