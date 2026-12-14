@@ -339,4 +339,4 @@ def test_log_says_which_signature_variant_matched(
     sig = sign(canonical_json(json.loads(body))) if variant == "canonical" else sign(body)
     with caplog.at_level("INFO", logger="syncwatch.webhooks"):
         assert send(client, {}, signature=sig, raw=body).status_code == 200
-    assert f"signature matched: {variant}" in caplog.text
+    assert f"signature matched: {variant}" in caplog.messages  # exact: "canonical+raw" must not pass
