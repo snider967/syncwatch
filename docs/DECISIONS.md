@@ -273,7 +273,7 @@ it's been, because SyncWatch keeps monitoring them (webhooks, alerts).
 - Stated on the privacy page.
 
 ## D-037 — 30-day history strip (support-ticket details cut)
-- **Support details (cut 2026-12-15):** I removed them to keep the app focused, as SnapTrade asked; the status, times and fix-it link on each card already answer what a ticket needs. What they were: each connection card had a collapsed "Details for a support ticket" block: brokerage, connection ID, status, exact UTC times and per-account sync state, selectable in one click. It targets the vague "my balance is wrong" tickets from the problem statement. Only masked account numbers; nothing a support agent couldn't already see.
+- **Support details (cut 2026-12-14):** I removed them to keep the app focused, as SnapTrade asked; the status, times and fix-it link on each card already answer what a ticket needs. What they were: each connection card had a collapsed "Details for a support ticket" block: brokerage, connection ID, status, exact UTC times and per-account sync state, selectable in one click. It targets the vague "my balance is wrong" tickets from the problem statement. Only masked account numbers; nothing a support agent couldn't already see.
 - **History strip:** 30 cells, one per day, red where the connection was broken at any point that day. Built from the stored BROKEN/FIXED events (the same data as the outage summary), rendered with plain HTML/CSS: no chart library, no JavaScript, and a text alternative ("Last 30 days: 2 days with an outage") for screen readers. An outage with a missed FIXED webhook counts on the day it started only.
 - This was the third stretch goal in my plan ("health history chart"), reduced to what the data honestly supports.
 
