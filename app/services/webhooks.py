@@ -105,9 +105,13 @@ def canonical_json(payload: Any) -> bytes:
 def signature_valid(raw_body: bytes, payload: Any, signature: str | None, consumer_key: str) -> bool:
     if not signature or not consumer_key:
         return False
-    candidates = (_sign(consumer_key, canonical_json(payload)), _sign(consumer_key, raw_body))
+    candidates = {"canonical": _sign(consumer_key, canonical_json(payload)), "raw": _sign(consumer_key, raw_body)}
     # compare_digest takes constant time, so timing doesn't leak how much of the signature matched.
-    return any(constant_time_equals(c, signature.strip()) for c in candidates)
+    # Both are always checked, and the log says which matched, so a real delivery settles B3 (D-011).
+    matched = [name for name, c in candidates.items() if constant_time_equals(c, signature.strip())]
+    if matched:
+        log.info("signature matched: %s", "+".join(matched))
+    return bool(matched)
 
 
 def summarize_details(event_type: str, details: Any, attempt_result: Any = None) -> dict[str, Any] | None:
