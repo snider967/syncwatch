@@ -33,6 +33,10 @@ I spent three years as a Tier 3 analyst diagnosing exactly this kind of failure 
 platform and Salesforce/Dynamics. SyncWatch makes connection health visible, so the person
 affected knows what's wrong and how to fix it.
 
+I also spent a year on a Master of Applied Cybersecurity at the University of New Brunswick.
+That's why SyncWatch treats every webhook and sign-in redirect as hostile until proven otherwise,
+and why it ships with a [threat model](docs/THREAT-MODEL.md).
+
 ## What it does
 
 - **Sign in with SnapTrade** (OAuth 2.0 + OpenID Connect), asking for read-only access: `openid email read webhook`.
