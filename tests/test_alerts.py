@@ -259,3 +259,15 @@ def test_request_path_syncs_schedule_alerts_instead_of_sending_inline(
     assert outbox == []  # nothing sent during the sync itself
     alerts.send_broken_alerts(uid, ["conn-1"])
     assert len(outbox) == 1
+
+
+def test_landing_page_mentions_email_only_when_alerts_are_set_up(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    settings = get_settings()
+    monkeypatch.setattr(settings, "smtp_host", "")
+    assert "your inbox" not in client.get("/").text
+
+    monkeypatch.setattr(settings, "smtp_host", "smtp.example.test")
+    monkeypatch.setattr(settings, "alert_from_email", "alerts@example.test")
+    assert "your inbox" in client.get("/").text
