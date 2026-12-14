@@ -69,8 +69,11 @@ Worked first time, with no code changes:
 - Neon's pooled connection runs migrations and the app without prepared-statement errors.
 - The Dashboard's test webhook (oauth_v1) reached the deployed app and passed the signature check.
 
+Confirmed 2026-12-09:
+- Real "Holdings synced" events from SnapTrade's daily sync reached the deployed app, passed the signature check and appeared on the signed-in user's timeline, so the webhook `userId` matches the ID token's `sub`.
+
 Still open:
-- A real event for a signed-in user, to confirm `userId` matches the ID token's `sub` and which body variant is signed (§3). The personal Dashboard has no refresh button, and the app never calls the billed refresh endpoint (D-009), so this waits for SnapTrade's daily sync.
+- Which body variant SnapTrade signs, canonical JSON or the raw body (§3). Both verify the same key, and the app accepts either until a real delivery shows which one matched (D-011).
 - The Test app's user-slot count isn't shown in the Dashboard, so it's unknown whether Disconnect frees a slot.
 - Client IP behind Render's proxy (§4).
 - A broken connection (§3, last items).
